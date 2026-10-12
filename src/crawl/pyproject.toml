@@ -1,0 +1,12 @@
+[project]
+name = "vantagex-crawl"
+version = "0.1.0"
+description = "Run Apify X scrapers and save raw posts"
+requires-python = ">=3.12"
+dependencies = [
+    "apify-client>=3.3,<4",
+    "python-dotenv>=1.0",
+]
+
+[tool.uv]
+package = false
