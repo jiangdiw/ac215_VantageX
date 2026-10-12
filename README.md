@@ -2,14 +2,27 @@
 
 Containerized pipeline: raw X posts → clean → engagement label → chunk → embed → ChromaDB, then a retrieval example (query → similar posts + knn feature).
 
+## Architecture
+
+![VantageX tech structure](docs/architecture.png)
+
+Editable source: [`docs/architecture.svg`](docs/architecture.svg).
+
+How to read it:
+- **Green** boxes are scaffolded in this repo (ingest, ChromaDB, retrieve).
+- **Yellow** boxes are still to do for MS2 (Apify crawl, GCS + DVC, frontend, backend with demo mode).
+- **Grey dashed** boxes come in later milestones (ranker training, validation gate, scoring API, personal materials).
+
+What this repo runs today:
+
 ```
 data/sample/sample_posts.jsonl   (synthetic sample; real data comes from the Apify crawl)
-        │
-   [ingest container]  clean → label y → chunk → embed (Qwen3-Embedding-0.6B) → upsert
-        ▼
-   [chroma container]  vector DB, persistent volume
-        ▲
-   [retrieve container] embed query → top-k posts + knn(x) → outputs/retrieval_example.md
+        |
+   [ingest container]   clean -> label y -> chunk -> embed (Qwen3-Embedding-0.6B) -> upsert
+        v
+   [chroma container]   vector DB with a persistent volume
+        ^
+   [retrieve container] embed query -> top-k similar posts + knn(x) -> outputs/retrieval_example.md
 ```
 
 ## Requirements
@@ -42,6 +55,7 @@ make test
 | `src/ingest/` | Dockerfile, `pyproject.toml`, `pipeline.py` (clean/label/chunk), `embedder.py`, `ingest.py` |
 | `src/retrieve/` | Dockerfile, `pyproject.toml`, `embedder.py` (copy; `make sync-embedder`), `knn.py`, `retrieve.py` |
 | `data/` | sample data, `DATA_VERSION.md` (which data version each container uses) |
+| `docs/` | architecture diagram (`architecture.png`, `architecture.svg`) |
 | `scripts/make_sample_data.py` | regenerates the synthetic sample |
 | `tests/` | unit tests for cleaning, labeling, chunking, embedder, knn |
 
