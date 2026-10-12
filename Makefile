@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl lock sync-embedder clean
+.PHONY: run up down test test-crawl lock sync-embedder clean crawl data-push data-pull
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -30,3 +30,25 @@ sync-embedder:
 # Also deletes the Chroma data volume
 clean:
 	docker compose down -v
+
+# --- Data: crawl -> DVC -> GCS (see docs/data_workflow.md) ---
+ACCOUNTS ?= data/accounts/pilot_v1.txt
+PER_ACCOUNT ?= 300
+
+# Needs APIFY_TOKEN in .env. Example:
+#   make crawl SNAPSHOT=20261012-pilot-backfill SINCE=2026-04-12 UNTIL=2026-10-12
+crawl:
+	@test -n "$(SNAPSHOT)" -a -n "$(SINCE)" -a -n "$(UNTIL)" || \
+		(echo "usage: make crawl SNAPSHOT=<name> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD [ACCOUNTS=$(ACCOUNTS)] [PER_ACCOUNT=$(PER_ACCOUNT)]"; exit 1)
+	cd src/crawl && uv run python crawl.py backfill --accounts "$(CURDIR)/$(ACCOUNTS)" \
+		--since $(SINCE) --until $(UNTIL) --per-account $(PER_ACCOUNT) --snapshot $(SNAPSHOT)
+
+# Hash data/raw and data/canonical, upload new files to the GCS remote, then commit the pointers.
+data-push:
+	dvc add data/raw data/canonical
+	dvc push
+	@echo "Next: git add data/raw.dvc data/canonical.dvc data/.gitignore data/DATA_VERSION.md && git commit"
+
+# Download the data version referenced by the current commit.
+data-pull:
+	dvc pull

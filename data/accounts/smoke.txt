@@ -1,0 +1,4 @@
+# Two accounts for a cheap end-to-end check of the crawl -> DVC -> GCS setup.
+# make crawl SNAPSHOT=<you>-smoke SINCE=2026-10-01 UNTIL=2026-10-12 ACCOUNTS=data/accounts/smoke.txt PER_ACCOUNT=10
+natolambert
+srush_nlp
