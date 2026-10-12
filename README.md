@@ -40,7 +40,7 @@ The core is our own data and model, not API calls: a versioned dataset of (post,
 | Ingest (clean, label, chunk, embed, index) | `src/ingest/` | Runs on sample data |
 | Vector DB | `chromadb/chroma` image in `docker-compose.yml` | Runs |
 | Retrieve (top-k + knn feature) | `src/retrieve/` | Runs on sample data |
-| Data versioning | `.dvc/`, GCS bucket | Remote configured; no data tracked yet |
+| Data versioning | `.dvc/`, GCS bucket | crawl -> push -> pull verified; first snapshot pending |
 | App (backend + UI) | — | MS2, not started |
 | Ranker, scoring API | — | MS3 |
 
@@ -55,17 +55,21 @@ The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 │   ├── ingest/             # container: clean -> label -> chunk -> embed -> upsert into Chroma
 │   └── retrieve/           # container: embed query -> top-k similar posts + knn(x)
 ├── data/
+│   ├── accounts/           # account lists for crawls (in git)
+│   ├── raw/, canonical/    # crawl snapshots (DVC -> GCS only, never in git)
 │   ├── sample/             # small synthetic sample used by the default run
-│   └── DATA_VERSION.md     # which data version each container uses
+│   └── DATA_VERSION.md     # snapshots and which data version each container uses
 ├── docs/
 │   ├── gcp_setup.md        # GCP project, bucket, DVC remote, local auth (shared setup)
+│   ├── data_workflow.md    # crawl -> DVC -> GCS, and how teammates pull data
 │   └── ms2/                # MS2 write-up and architecture diagram
 ├── scripts/                # helper scripts (regenerate the synthetic sample)
 ├── tests/                  # unit tests, no Docker needed
 ├── outputs/                # run outputs (git-ignored)
 ├── .dvc/                   # DVC config (remote: gs://vantagex-ac215-data/dvc_store)
 ├── docker-compose.yml      # chroma + ingest + retrieve
-├── Makefile                # run / test / lock / clean targets
+├── Makefile                # run / test / crawl / data / lock targets
+├── CLAUDE.md               # rules and commands for coding agents
 └── .env.example            # config template; copy to .env
 ```
 
@@ -80,7 +84,7 @@ make run                    # build, start Chroma, ingest sample data, print the
 
 - Fast smoke test without downloading the embedding model: `EMBED_MODEL=stub make run`.
 - Unit tests: `make test`.
-- Real data (GCS + DVC): follow [docs/gcp_setup.md](docs/gcp_setup.md), then `dvc pull`.
+- Real data: one-time setup in [docs/data_workflow.md](docs/data_workflow.md), then `make data-pull`.
 
 | Make target | What it does |
 |---|---|
@@ -90,6 +94,8 @@ make run                    # build, start Chroma, ingest sample data, print the
 | `make test-crawl` | Run crawl schema and adapter tests (uses uv) |
 | `make lock` | Refresh `uv.lock` for each container after changing `pyproject.toml` |
 | `make clean` | Stop services and delete the Chroma volume |
+| `make crawl SNAPSHOT=... SINCE=... UNTIL=...` | Crawl accounts into a new data snapshot (needs `APIFY_TOKEN`) |
+| `make data-push` / `make data-pull` | Upload a snapshot to GCS with DVC / download the current data version |
 
 ## Configuration
 
@@ -109,3 +115,4 @@ Set in `.env` (see `.env.example`):
 - **Raw crawled data** never goes into git. It lives in the private GCS bucket and is versioned with DVC.
 - **Services**: each folder under `src/` is one service with its own `pyproject.toml`; containerized services also have a `Dockerfile` and `uv.lock`. Run `make lock` after dependency changes and commit the lock files.
 - **Docs**: shared setup goes in `docs/`; milestone write-ups go in `docs/msN/`.
+- **Agents**: coding agents follow [CLAUDE.md](CLAUDE.md).
