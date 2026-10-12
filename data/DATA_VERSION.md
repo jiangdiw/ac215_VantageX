@@ -1,8 +1,19 @@
-# Data versions used by each container
+# Data versions
 
-| Container | Data file | Version / snapshot ID |
+Real data is versioned with DVC (remote: `gs://vantagex-ac215-data/dvc_store`); see [docs/data_workflow.md](../docs/data_workflow.md).
+Each crawl creates an immutable snapshot `data/{raw,canonical}/<snapshot>/`; its `manifest.json` records parameters, counts, cost and file hashes.
+
+## Snapshots
+
+| Snapshot | Accounts | Window | Posts | Notes |
+|---|---|---|---|---|
+| — | — | — | — | Pilot backfill pending |
+
+## What each container reads
+
+| Container | Data file | Version |
 |---|---|---|
-| ingest | `data/sample/sample_posts.jsonl` (synthetic) | `sample-v0` (SHA-256 is written to `outputs/ingest_report.json` on every run) |
-| retrieve | reads the Chroma collection built by `ingest` | same `data_version` stored in each vector's metadata |
+| ingest | `data/sample/sample_posts.jsonl` (synthetic) | `sample-v0` (SHA-256 written to `outputs/ingest_report.json` on every run) |
+| retrieve | the Chroma collection built by `ingest` | same `data_version` stored in each vector's metadata |
 
-TODO (MS2): replace with DVC-tracked crawl snapshots (`dvc add data/raw`), remote in a GCS bucket.
+To switch ingest to a real snapshot: `DATA_PATH=/data/canonical/<snapshot>/posts_flat.jsonl`, `DATA_VERSION=<snapshot>`.
