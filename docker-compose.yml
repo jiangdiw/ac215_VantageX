@@ -1,0 +1,48 @@
+# One command runs the whole pipeline:  make run   (or: docker compose up --build)
+services:
+  chroma:
+    image: chromadb/chroma:${CHROMA_VERSION:-1.0.0}
+    ports:
+      - "8000:8000"
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    volumes:
+      - chroma_data:/data
+
+  ingest:
+    build: ./src/ingest
+    depends_on:
+      - chroma
+    environment:
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
+      ANONYMIZED_TELEMETRY: "False"
+      EMBED_MODEL: ${EMBED_MODEL:-Qwen/Qwen3-Embedding-0.6B}
+      DATA_PATH: /data/sample/sample_posts.jsonl
+      DATA_VERSION: ${DATA_VERSION:-sample-v0}
+      OUTPUT_DIR: /outputs
+    volumes:
+      - ./data:/data:ro
+      - ./outputs:/outputs
+      - hf_cache:/root/.cache/huggingface
+
+  retrieve:
+    build: ./src/retrieve
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    environment:
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
+      ANONYMIZED_TELEMETRY: "False"
+      EMBED_MODEL: ${EMBED_MODEL:-Qwen/Qwen3-Embedding-0.6B}
+      QUERY: ${QUERY:-LLM-as-judge reliability}
+      OUTPUT_DIR: /outputs
+    volumes:
+      - ./outputs:/outputs
+      - hf_cache:/root/.cache/huggingface
+
+volumes:
+  chroma_data:
+  hf_cache:

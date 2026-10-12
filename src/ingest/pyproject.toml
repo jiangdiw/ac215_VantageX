@@ -1,0 +1,12 @@
+[project]
+name = "vantagex-ingest"
+version = "0.1.0"
+description = "Clean, label, chunk, embed and index X posts into Chroma"
+requires-python = ">=3.12"
+dependencies = [
+    "chromadb==1.0.0",
+    "sentence-transformers>=5.0",
+]
+
+[tool.uv]
+package = false

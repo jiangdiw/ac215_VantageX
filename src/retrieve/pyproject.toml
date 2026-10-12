@@ -1,0 +1,12 @@
+[project]
+name = "vantagex-retrieve"
+version = "0.1.0"
+description = "Query the Chroma peer index and compute the knn feature"
+requires-python = ">=3.12"
+dependencies = [
+    "chromadb==1.0.0",
+    "sentence-transformers>=5.0",
+]
+
+[tool.uv]
+package = false
