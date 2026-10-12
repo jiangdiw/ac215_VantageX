@@ -1,0 +1,6 @@
+[core]
+    analytics = false
+    remote = gcs
+['remote "gcs"']
+    url = gs://vantagex-ac215-data/dvc_store
+    projectname = vantagex-ac-215
