@@ -6,3 +6,6 @@ __pycache__/
 # generated at run time (keep the folder)
 outputs/*
 !outputs/.gitkeep
+
+# local-only notes, not shared
+local-workspace/
