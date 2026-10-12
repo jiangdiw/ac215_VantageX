@@ -1,0 +1,6 @@
+outs:
+- md5: 1f611e5fb787ce946378f610000064ca.dir
+  size: 23118121
+  nfiles: 3
+  hash: md5
+  path: canonical

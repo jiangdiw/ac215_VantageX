@@ -7,7 +7,7 @@ Each crawl creates an immutable snapshot `data/{raw,canonical}/<snapshot>/`; its
 
 | Snapshot | Accounts | Window | Posts | Notes |
 |---|---|---|---|---|
-| — | — | — | — | Pilot backfill pending |
+| `20261012-pilot-backfill` | 30 (`data/accounts/pilot_v1.txt`) | 2026-04-12 → 2026-10-11 | 3264 | per account ≤300, newest first, replies excluded (search never returns retweets), cost $0.5064 |
 
 ## What each container reads
 
