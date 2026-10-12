@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
@@ -142,11 +143,29 @@ def run_actor(
     if run is None:
         raise RuntimeError(f"{actor_id}: run did not start")
 
-    # Re-read the run so usage/charges reflect the final settled values.
-    final = client.run(run.id).get() or run
-    run_dict = final.model_dump(mode="json", by_alias=True)
+    run_dict = run.model_dump(mode="json", by_alias=True)
     items = list(client.dataset(run_dict["defaultDatasetId"]).iterate_items())
+    run_dict = _settled_run(client, run.id, len(items)) or run_dict
     return RunResult(actor_id=actor_id, run_input=run_input, run=run_dict, items=items)
+
+
+def _settled_run(client: ApifyClient, run_id: str, n_items: int, timeout_secs: float = 60) -> dict[str, Any] | None:
+    """Re-read the run until per-item charges are booked.
+
+    Pay-per-event charges are settled a few seconds after the run finishes, so the
+    first read under-reports ``usageTotalUsd``. Stops when the charged item events
+    reach the number of dataset items (or on timeout, returning the last read).
+    """
+    deadline = time.monotonic() + timeout_secs
+    latest = None
+    while True:
+        got = client.run(run_id).get()
+        latest = got.model_dump(mode="json", by_alias=True) if got else latest
+        charged = (latest or {}).get("chargedEventCounts") or {}
+        item_events = sum(v for k, v in charged.items() if "item" in k)
+        if not charged or item_events >= n_items or time.monotonic() > deadline:
+            return latest
+        time.sleep(3)
 
 
 def save_run(result: RunResult, out_dir: str | Path, label: str) -> Path:
