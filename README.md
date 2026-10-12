@@ -36,7 +36,7 @@ The core is our own data and model, not API calls: a versioned dataset of (post,
 
 | Component | Folder | Status |
 |---|---|---|
-| Crawl (Apify client) | `src/crawl/` | Client module done; container pending |
+| Crawl (Apify client, `post.v1` schema, source adapters) | `src/crawl/` | Runner, schema and xquik adapter done; container pending |
 | Ingest (clean, label, chunk, embed, index) | `src/ingest/` | Runs on sample data |
 | Vector DB | `chromadb/chroma` image in `docker-compose.yml` | Runs |
 | Retrieve (top-k + knn feature) | `src/retrieve/` | Runs on sample data |
@@ -51,7 +51,7 @@ The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 ```
 .
 ├── src/                    # one folder per service; each has its own pyproject.toml (+ Dockerfile, uv.lock)
-│   ├── crawl/              # Apify client: run X scrapers, save raw posts + run cost
+│   ├── crawl/              # Apify runner, canonical post.v1 schema, source adapters (see src/crawl/README.md)
 │   ├── ingest/             # container: clean -> label -> chunk -> embed -> upsert into Chroma
 │   └── retrieve/           # container: embed query -> top-k similar posts + knn(x)
 ├── data/
@@ -86,7 +86,8 @@ make run                    # build, start Chroma, ingest sample data, print the
 |---|---|
 | `make run` | Build images and run the full pipeline once |
 | `make up` / `make down` | Start / stop all services |
-| `make test` | Run unit tests |
+| `make test` | Run unit tests (ingest / retrieve) |
+| `make test-crawl` | Run crawl schema and adapter tests (uses uv) |
 | `make lock` | Refresh `uv.lock` for each container after changing `pyproject.toml` |
 | `make clean` | Stop services and delete the Chroma volume |
 

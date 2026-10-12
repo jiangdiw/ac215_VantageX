@@ -5,6 +5,7 @@ description = "Run Apify X scrapers and save raw posts"
 requires-python = ">=3.12"
 dependencies = [
     "apify-client>=3.3,<4",
+    "pydantic>=2.7,<3",
     "python-dotenv>=1.0",
 ]
 

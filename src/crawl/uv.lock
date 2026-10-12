@@ -273,11 +273,13 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "apify-client" },
+    { name = "pydantic" },
     { name = "python-dotenv" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "apify-client", specifier = ">=3.3,<4" },
+    { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "python-dotenv", specifier = ">=1.0" },
 ]
