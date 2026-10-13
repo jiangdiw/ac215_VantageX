@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["PORT=3100", "BETTER_AUTH_URL=http://localhost:3100", "npm", "--prefix", "src/frontend", "run", "dev"],
+      "port": 3100,
+      "autoPort": false
+    }
+  ]
+}
