@@ -18,8 +18,11 @@ export type CurrentUser = SessionUser & { profile: Profile };
 
 /** The signed-in user, or null. For Route Handlers that answer 401 instead of redirecting. */
 export const readSession = cache(async (): Promise<SessionUser | null> => {
+  // Read the request first: it marks the caller dynamic, so prerendering stops here and never
+  // touches the database at build time.
+  const requestHeaders = await headers();
   const auth = await getAuth();
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const { id, name, email } = session.user;
   return { userId: id, name, email, isDemo: email === DEMO_EMAIL };
