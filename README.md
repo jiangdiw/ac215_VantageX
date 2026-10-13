@@ -41,10 +41,12 @@ The core is our own data and model, not API calls: a versioned dataset of (post,
 | Vector DB | `chromadb/chroma` image in `docker-compose.yml` | Runs |
 | Retrieve (top-k + knn feature) | `src/retrieve/` | Runs on sample data |
 | Data versioning | `.dvc/`, GCS bucket | crawl -> push -> pull verified; first snapshot pending |
-| Web app (Next.js) | `src/frontend/` | Skeleton, sign-in, account, retrieval page (demo mode); backend API pending |
+| Web app (Next.js) | `src/frontend/` | Google + email sign-in (Better Auth), account, retrieval and draft APIs (demo mode until the ML API exists) |
+| App database | Cloud SQL `vantagex-db` (Postgres 17, Drizzle) | Live: users, sessions, profiles, retrieval and draft runs |
+| ML API (FastAPI) | `src/api/` | Planned: `/retrieve`, `/score`, `/draft` |
 | Ranker, scoring API | — | MS3 |
 
-The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
+Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructure.md). The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 
 ## Repository layout
 
@@ -61,6 +63,7 @@ The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 │   ├── sample/             # small synthetic sample used by the default run
 │   └── DATA_VERSION.md     # snapshots and which data version each container uses
 ├── docs/
+│   ├── infrastructure.md   # every cloud resource, container, secret and env var (start here)
 │   ├── gcp_setup.md        # GCP project, bucket, DVC remote, local auth (shared setup)
 │   ├── data_workflow.md    # crawl -> DVC -> GCS, and how teammates pull data
 │   ├── account_annotations.md  # subfield / role / affiliation labels (account.v1)
@@ -71,6 +74,7 @@ The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 ├── outputs/                # run outputs (git-ignored)
 ├── .dvc/                   # DVC config (remote: gs://vantagex-ac215-data/dvc_store)
 ├── docker-compose.yml      # chroma + ingest + retrieve
+├── deploy/                 # Cloud Run env files (non-secret) for web and api
 ├── Makefile                # run / test / crawl / data / lock targets
 ├── CLAUDE.md               # rules and commands for coding agents
 └── .env.example            # config template; copy to .env
