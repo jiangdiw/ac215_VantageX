@@ -1,0 +1,33 @@
+# Pilot v1: 30 AI/ML researcher accounts, chosen 2026-10-12 from the screened candidate list.
+# Rules: 1k-200k followers, >=8 original posts in the last 30 days, mostly English.
+# Annotations (subfield, role, affiliation) live in a separate file.
+natolambert
+rsalakhu
+gneubig
+lateinteraction
+OfirPress
+jyangballin
+ahatamiz1
+NeelNanda5
+OwainEvans_UK
+davidbau
+florian_tramer
+XinCynthiaChen
+jeffclune
+hbouammar
+SOURADIPCHAKR18
+chris_j_paxton
+DJiafei
+GeorgiaChal
+frankzydou
+CSProfKGD
+ducha_aiki
+andimarafioti
+YiMaTweets
+jasondeanlee
+lreyzin
+StasBekman
+HaochengXiUCB
+KevinKaichuang
+itsEmZee_
+andrewgwils
