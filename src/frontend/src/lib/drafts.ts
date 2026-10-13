@@ -9,7 +9,7 @@ import { BackendError } from "./retrieval";
  * Live drafts from the Python backend when BACKEND_URL is set (it holds the Claude API key);
  * otherwise cached demo drafts, so the app and staff can run without any API keys.
  */
-export async function generateDrafts(req: DraftRequest): Promise<DraftResponse> {
+export async function generateDrafts(req: DraftRequest, userId: string): Promise<DraftResponse> {
   const backend = process.env.BACKEND_URL;
   if (!backend) return demoDrafts(req);
 
@@ -18,7 +18,8 @@ export async function generateDrafts(req: DraftRequest): Promise<DraftResponse> 
     res = await fetch(new URL("/draft", backend), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(req),
+      // user_id comes from the session (server-side); it selects the user's personal index.
+      body: JSON.stringify({ ...req, user_id: userId }),
       signal: AbortSignal.timeout(90_000),
       cache: "no-store",
     });
@@ -49,8 +50,15 @@ export function demoDrafts(req: DraftRequest): DraftResponse {
       text: `${angle.lead} ${idea.charAt(0).toLowerCase()}${idea.slice(1)}`.slice(0, 280),
       rationale: angle.rationale,
       evidence_post_ids: ids.slice(0, req.context_k),
+      evidence_chunk_ids: [],
       score: null,
     };
   });
-  return { mode: "demo", model: null, data_version: evidence.data_version, drafts };
+  return {
+    mode: "demo",
+    model: null,
+    data_version: evidence.data_version,
+    drafts,
+    evidence: { posts: evidence.results.slice(0, req.context_k), chunks: [] },
+  };
 }
