@@ -19,7 +19,8 @@ make data-pull            # dvc pull
 make frontend-dev         # web app on :3000 (demo mode without config)
 make frontend-test        # vitest + eslint
 ```
-Cloud: GCP project `vantagex-ac-215`; DVC remote `gcs` = `gs://vantagex-ac215-data/dvc_store`; auth via Application Default Credentials.
+Cloud: GCP project `vantagex-ac-215`; DVC remote `gcs` = `gs://vantagex-ac215-data/dvc_store`; app DB Cloud SQL `vantagex-db` (IAM auth); auth via Application Default Credentials.
+Every cloud resource, secret and env var: [docs/infrastructure.md](docs/infrastructure.md). Update it when you create, rename or remove a resource.
 Full data procedure: [docs/data_workflow.md](docs/data_workflow.md).
 
 ## Rules
@@ -33,4 +34,5 @@ Full data procedure: [docs/data_workflow.md](docs/data_workflow.md).
 - Tests use synthetic fixtures only, never real post text.
 - Frontend: Next.js 16 changed APIs (Proxy replaces Middleware, Cache Components). Read `node_modules/next/dist/docs/` before changing framework code. Auth checks go through `src/lib/dal.ts`; session reads sit inside `<Suspense>`. Follow `docs/ui_spec.md` (tokens, components, states). Public pages never show full scraped post text.
 - Git: one local commit per finished feature, conventional messages (`feat(crawl): ...`, `docs: ...`). Do not push or open PRs unless asked. This is a team repo (owner: Diwen); keep changes small and explain changes to others' modules.
+- Database: change `src/frontend/src/db/schema.ts`, run `npm run db:generate`, commit the new migration; never edit an applied migration. Apps connect with IAM auth (no DB passwords in env files). Secrets live in Secret Manager; never print them.
 - Code, comments and docs in the repo are in English.

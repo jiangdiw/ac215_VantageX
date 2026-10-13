@@ -13,45 +13,70 @@ make frontend-test        # vitest + eslint
 make frontend-build       # production build (standalone output)
 ```
 
-Without any configuration the app runs in demo mode: demo sign-in and retrieval over a bundled synthetic sample.
+Needs a database (see Configuration). Without `BACKEND_URL`, retrieval and drafts run on bundled demo data.
 
 ## Configuration (environment variables)
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `SESSION_SECRET` | dev-only fallback | ≥32 chars; signs the session cookie. **Required in production** (`openssl rand -base64 32`) |
-| `AUTH_DEV_LOGIN` | unset | `true` enables name + email sign-in without a password (development only) |
-| `BACKEND_URL` | unset | Retrieval API base URL; unset = demo retrieval |
-| `PROFILE_STORE_PATH` | `.data/profiles.json` | File-backed profile store (local only; Firestore planned) |
+Copy `.env.example` to `.env.local` (git-ignored). Production values: [docs/infrastructure.md](../../docs/infrastructure.md).
+
+| Variable | Purpose |
+|---|---|
+| `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` | Public base URL; ≥32-char signing secret |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in (button hidden when unset) |
+| `DEMO_USER_EMAIL`, `DEMO_USER_PASSWORD` | Shared read-only demo account (button hidden when unset) |
+| `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER`, `DB_ROLE` | Cloud SQL via the Node connector with IAM auth (your Google email locally) |
+| `DATABASE_URL` | Alternative: plain Postgres URL (overrides the Cloud SQL settings) |
+| `BACKEND_URL` | ML API base URL; unset = demo retrieval and demo drafts |
+
+## Database
+
+```bash
+gcloud auth application-default login   # once; the connector uses these credentials
+npm run db:generate    # after editing src/db/schema.ts: writes a migration to drizzle/
+npm run db:migrate     # apply pending migrations
+npm run db:seed        # create / refresh the demo account
+npm run db:studio      # browse tables (Drizzle Studio)
+```
 
 ## Structure
 
 ```
 src/
 ├── app/
-│   ├── signin/                 sign-in page (demo, dev email)
+│   ├── signin/                 Google, email + password (sign in / create account), demo
 │   ├── (workspace)/            signed-in area, shared AppShell
 │   │   ├── overview/ library/ ideas/ published/ experiments/ account/
-│   ├── actions/                Server Actions: auth.ts (sign in/out), account.ts (profile)
-│   └── api/                    retrieve (POST), health (GET)
+│   ├── actions/                Server Actions: auth.ts (demo sign-in, sign out), account.ts (profile, set password)
+│   └── api/                    auth/[...all] (Better Auth), retrieve, drafts (POST), health (GET)
 ├── components/                 ui.tsx (primitives), app-shell.tsx, nav-links.tsx
+├── db/                         schema.ts (Drizzle), index.ts (Cloud SQL connector / DATABASE_URL)
 ├── lib/
-│   ├── session-token.ts        JWT encode/decode (pure; used by proxy and tests)
-│   ├── session.ts dal.ts       cookie session + Data Access Layer (all auth checks)
-│   ├── profile-store.ts        ProfileStore interface + file implementation
-│   └── retrieval*.ts           API contract (zod), demo retrieval, backend client
+│   ├── auth.ts auth-client.ts  Better Auth server config / browser client
+│   ├── dal.ts                  Data Access Layer (all auth checks)
+│   ├── profile-store.ts        profile table access
+│   ├── retrieval*.ts drafts*.ts  API contracts (zod), demo implementations, backend clients
 ├── demo/peer-posts.json        synthetic sample (from data/sample, labels from src/ingest)
 └── proxy.ts                    optimistic redirects to /signin
+drizzle/                        SQL migrations (committed)
+scripts/                        migrate.ts, seed-demo.ts, db-bootstrap.{ts,sql}
 ```
 
 ## Auth model
 
-- Stateless session: HS256 JWT in an httpOnly, SameSite=Lax cookie (`vx_session`, 7 days).
-- `proxy.ts` only redirects signed-out users; real checks live in `lib/dal.ts` (pages, actions) and in each Route Handler.
-- With Cache Components, anything that reads the session runs inside `<Suspense>` so the static shell still prerenders.
-- Sign-in methods now: demo workspace (shared, read-only) and development email. Google sign-in (Identity Platform) is planned.
+- Better Auth, sessions stored in Postgres (7 days, 5-minute cookie cache).
+- Sign-in methods: Google, email + password, demo account. One `user` row with one `account` row per method.
+- Email user → Account page → **Connect Google** (`linkSocial`); the Google email may differ.
+- Google user → Account page → **Set a password** (server-side `setPassword`), then email + password works too.
+- Google sign-in never auto-links into an existing email account whose email is unverified (prevents pre-registration
+  takeover); the user signs in with the password and connects Google explicitly.
+- `proxy.ts` only redirects when there is no session cookie; real checks live in `lib/dal.ts` and each Route Handler.
+- With Cache Components, anything that reads the session runs inside `<Suspense>`.
 
-## Retrieval API contract
+## API contracts
+
+`POST /api/drafts` (signed-in) proxies to `POST {BACKEND_URL}/draft`, or returns demo drafts; schema in
+`src/lib/drafts-contract.ts` (`{idea, n, context_k, material_ids}` → `{mode, model, data_version, drafts[{id, text,
+rationale, evidence_post_ids, score}]}`). Every run is stored in `draft_run`.
 
 `POST /api/retrieve` (signed-in) proxies to `POST {BACKEND_URL}/retrieve`, or answers from demo data.
 
