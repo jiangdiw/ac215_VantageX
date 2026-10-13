@@ -1,11 +1,12 @@
 "use server";
 
+import { APIError } from "better-auth/api";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { z } from "zod";
 
-import { createSession, deleteSession } from "@/lib/session";
+import { DEMO_EMAIL, getAuth } from "@/lib/auth";
 
-export type SignInState = { error?: string } | undefined;
+export type ActionState = { ok?: boolean; error?: string } | undefined;
 
 /** Only allow same-site relative paths as post-login targets (no open redirects). */
 function safeNext(value: FormDataEntryValue | null): string {
@@ -13,31 +14,22 @@ function safeNext(value: FormDataEntryValue | null): string {
   return next.startsWith("/") && !next.startsWith("//") ? next : "/overview";
 }
 
-export async function signInDemo(formData: FormData) {
-  await createSession({ userId: "demo", name: "Demo researcher", email: null, workspace: "demo", method: "demo" });
-  redirect(safeNext(formData.get("next")));
-}
-
-const DevSignIn = z.object({
-  name: z.string().trim().min(1, "Enter your name").max(60),
-  email: z.email("Enter a valid email").trim().toLowerCase(),
-});
-
-/** Development sign-in by name + email, no password. Disabled unless AUTH_DEV_LOGIN=true. */
-export async function signInDev(_prev: SignInState, formData: FormData): Promise<SignInState> {
-  if (process.env.AUTH_DEV_LOGIN !== "true") {
-    return { error: "Email sign-in is disabled on this deployment." };
+/** Signs into the shared, read-only demo account (exists when DEMO_USER_PASSWORD is configured and seeded). */
+export async function signInDemo(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const password = process.env.DEMO_USER_PASSWORD;
+  if (!password) return { error: "The demo workspace is not configured on this deployment." };
+  try {
+    const auth = await getAuth();
+    await auth.api.signInEmail({ body: { email: DEMO_EMAIL, password }, headers: await headers() });
+  } catch (err) {
+    if (err instanceof APIError) return { error: "The demo workspace is unavailable. Run the demo seed script." };
+    throw err;
   }
-  const parsed = DevSignIn.safeParse({ name: formData.get("name"), email: formData.get("email") });
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
-  }
-  const { name, email } = parsed.data;
-  await createSession({ userId: `dev:${email}`, name, email, workspace: "personal", method: "dev" });
   redirect(safeNext(formData.get("next")));
 }
 
 export async function signOut() {
-  await deleteSession();
+  const auth = await getAuth();
+  await auth.api.signOut({ headers: await headers() });
   redirect("/signin");
 }

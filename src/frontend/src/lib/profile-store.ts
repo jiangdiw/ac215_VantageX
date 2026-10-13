@@ -1,15 +1,11 @@
-/**
- * User profile storage behind a small interface, so the backing store can change
- * (JSON file for local development now; Firestore planned for Cloud Run) without
- * touching pages or actions.
- */
+/** User profiles in Postgres (table `profile`), keyed by user id. */
 import "server-only";
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import type { SessionPayload } from "./session-token";
+import { getDb } from "@/db";
+import { profile } from "@/db/schema";
 
 export const NICHES = ["ai_ml_research", "product", "indie_builder", "other"] as const;
 
@@ -27,52 +23,19 @@ export type ProfileInput = z.infer<typeof ProfileInput>;
 
 export type Profile = ProfileInput & { updatedAt: string | null };
 
-export interface ProfileStore {
-  get(userId: string, session: SessionPayload): Promise<Profile>;
-  save(userId: string, input: ProfileInput): Promise<Profile>;
+/** The stored profile, or defaults derived from the account name. */
+export async function getProfile(userId: string, name: string): Promise<Profile> {
+  const db = await getDb();
+  const [row] = await db.select().from(profile).where(eq(profile.userId, userId)).limit(1);
+  if (!row) return { displayName: name, xHandle: "", niche: "ai_ml_research", topics: "", updatedAt: null };
+  const niche = (NICHES as readonly string[]).includes(row.niche) ? (row.niche as Profile["niche"]) : "other";
+  return { displayName: row.displayName, xHandle: row.xHandle, niche, topics: row.topics, updatedAt: row.updatedAt.toISOString() };
 }
 
-function defaultProfile(session: SessionPayload): Profile {
-  return {
-    displayName: session.name,
-    xHandle: session.workspace === "demo" ? "vantagex_demo" : "",
-    niche: "ai_ml_research",
-    topics: "",
-    updatedAt: null,
-  };
-}
-
-/** Profiles in one JSON file. Fine for local development; not for multi-instance deployments. */
-class FileProfileStore implements ProfileStore {
-  constructor(private readonly file: string) {}
-
-  private async readAll(): Promise<Record<string, Profile>> {
-    try {
-      return JSON.parse(await readFile(this.file, "utf8"));
-    } catch {
-      return {};
-    }
-  }
-
-  async get(userId: string, session: SessionPayload): Promise<Profile> {
-    return (await this.readAll())[userId] ?? defaultProfile(session);
-  }
-
-  async save(userId: string, input: ProfileInput): Promise<Profile> {
-    const all = await this.readAll();
-    const profile: Profile = { ...input, updatedAt: new Date().toISOString() };
-    all[userId] = profile;
-    await mkdir(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.tmp`;
-    await writeFile(tmp, JSON.stringify(all, null, 2));
-    await rename(tmp, this.file); // atomic replace
-    return profile;
-  }
-}
-
-let store: ProfileStore | null = null;
-
-export function profileStore(): ProfileStore {
-  store ??= new FileProfileStore(process.env.PROFILE_STORE_PATH ?? path.join(process.cwd(), ".data", "profiles.json"));
-  return store;
+export async function saveProfile(userId: string, input: ProfileInput): Promise<void> {
+  const db = await getDb();
+  await db
+    .insert(profile)
+    .values({ userId, ...input })
+    .onConflictDoUpdate({ target: profile.userId, set: { ...input, updatedAt: new Date() } });
 }
