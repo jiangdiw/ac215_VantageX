@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl lock sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-api lock sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -14,6 +14,10 @@ down:
 test:
 	python3 -m unittest discover -s tests -v
 
+# ML API tests (in-memory Chroma, mock drafter)
+test-api:
+	cd src/api && uv run --group dev python -m unittest discover -s tests -t . -v
+
 # crawl tests need the crawl environment (pydantic); uv creates it on first run
 test-crawl:
 	cd src/crawl && uv run python -m unittest discover -s tests -t . -v
@@ -23,9 +27,11 @@ lock:
 	cd src/ingest && uv lock
 	cd src/retrieve && uv lock
 	cd src/crawl && uv lock
+	cd src/api && uv lock
 
 sync-embedder:
 	cp src/ingest/embedder.py src/retrieve/embedder.py
+	cp src/ingest/embedder.py src/api/app/embedder.py
 
 # Also deletes the Chroma data volume
 clean:
