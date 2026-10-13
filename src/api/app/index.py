@@ -1,6 +1,8 @@
 """Peer-post index: semantic search over the Chroma collection built by src/ingest, plus knn(x)."""
 from __future__ import annotations
 
+import os
+import time
 from typing import Any
 
 from .embedder import collection_name
@@ -86,6 +88,11 @@ class PeerIndex:
             )
             for doc, m, sim in rows
         ]
-        labeled = self._query(vec, n=60, where={"has_label": True})
+        # knn(x): labeled posts from the last KNN_WINDOW_DAYS days (design: 30); 0 disables the window.
+        days = int(os.environ.get("KNN_WINDOW_DAYS", "30"))
+        where: dict = {"has_label": True}
+        if days > 0:
+            where = {"$and": [where, {"created_ts": {"$gte": int(time.time()) - days * 86400}}]}
+        labeled = self._query(vec, n=60, where=where)
         knn = knn_feature([(sim, m.get("y")) for _, m, sim in labeled], k=20)
         return posts, knn
