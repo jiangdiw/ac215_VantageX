@@ -1,0 +1,50 @@
+# Services on the VM vantagex-ml (see docs/infrastructure.md). Delivered to the VM as instance metadata
+# `vantagex-compose`; the startup script writes it to /var/lib/vantagex/compose.yaml and runs it.
+# Image tags (API_TAG, INGEST_TAG) and ANTHROPIC_API_KEY come from /var/lib/vantagex/.env.
+version: "3.8"
+services:
+  chroma:
+    image: chromadb/chroma:1.0.0
+    restart: always
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+    volumes:
+      - /var/lib/vantagex/chroma:/data
+    ports:
+      - "127.0.0.1:8000:8000"   # local only; the API reaches it on the compose network
+
+  api:
+    image: us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/api:${API_TAG}
+    restart: always
+    depends_on:
+      - chroma
+    environment:
+      - CHROMA_HOST=chroma
+      - CHROMA_PORT=8000
+      - EMBED_MODEL=Qwen/Qwen3-Embedding-0.6B
+      - CLAUDE_MODEL=claude-opus-5-5
+      - CLAUDE_EFFORT=medium
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    volumes:
+      - /var/lib/vantagex/hf_cache:/root/.cache/huggingface
+    ports:
+      - "8080:8080"   # reachable inside the VPC only (no public firewall rule for 8080)
+
+  ingest:   # one-off job: deploy/vm/load-snapshot.sh
+    image: us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/ingest:${INGEST_TAG}
+    profiles: ["jobs"]
+    depends_on:
+      - chroma
+    environment:
+      - CHROMA_HOST=chroma
+      - CHROMA_PORT=8000
+      - ANONYMIZED_TELEMETRY=False
+      - EMBED_MODEL=Qwen/Qwen3-Embedding-0.6B
+      - DATA_PATH=/data/${SNAPSHOT}/posts_flat.jsonl
+      - DATA_VERSION=${SNAPSHOT}
+      - OUTPUT_DIR=/outputs/${SNAPSHOT}
+    volumes:
+      - /var/lib/vantagex/data:/data:ro
+      - /var/lib/vantagex/outputs:/outputs
+      - /var/lib/vantagex/hf_cache:/root/.cache/huggingface
