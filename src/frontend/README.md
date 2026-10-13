@@ -1,36 +1,79 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# frontend
 
-## Getting Started
+VantageX web app: Next.js 16 (App Router, Cache Components), React 19, Tailwind CSS 4, TypeScript.
+UI rules: [docs/ui_spec.md](../../docs/ui_spec.md). Next.js 16 differs from older versions; read the bundled
+docs in `node_modules/next/dist/docs/` before changing framework code (see `AGENTS.md`).
 
-First, run the development server:
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+make frontend-install     # npm ci
+make frontend-dev         # http://localhost:3000, sign in with the demo workspace
+make frontend-test        # vitest + eslint
+make frontend-build       # production build (standalone output)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Without any configuration the app runs in demo mode: demo sign-in and retrieval over a bundled synthetic sample.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Configuration (environment variables)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Default | Purpose |
+|---|---|---|
+| `SESSION_SECRET` | dev-only fallback | ≥32 chars; signs the session cookie. **Required in production** (`openssl rand -base64 32`) |
+| `AUTH_DEV_LOGIN` | unset | `true` enables name + email sign-in without a password (development only) |
+| `BACKEND_URL` | unset | Retrieval API base URL; unset = demo retrieval |
+| `PROFILE_STORE_PATH` | `.data/profiles.json` | File-backed profile store (local only; Firestore planned) |
 
-## Learn More
+## Structure
 
-To learn more about Next.js, take a look at the following resources:
+```
+src/
+├── app/
+│   ├── signin/                 sign-in page (demo, dev email)
+│   ├── (workspace)/            signed-in area, shared AppShell
+│   │   ├── overview/ library/ ideas/ published/ experiments/ account/
+│   ├── actions/                Server Actions: auth.ts (sign in/out), account.ts (profile)
+│   └── api/                    retrieve (POST), health (GET)
+├── components/                 ui.tsx (primitives), app-shell.tsx, nav-links.tsx
+├── lib/
+│   ├── session-token.ts        JWT encode/decode (pure; used by proxy and tests)
+│   ├── session.ts dal.ts       cookie session + Data Access Layer (all auth checks)
+│   ├── profile-store.ts        ProfileStore interface + file implementation
+│   └── retrieval*.ts           API contract (zod), demo retrieval, backend client
+├── demo/peer-posts.json        synthetic sample (from data/sample, labels from src/ingest)
+└── proxy.ts                    optimistic redirects to /signin
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Auth model
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Stateless session: HS256 JWT in an httpOnly, SameSite=Lax cookie (`vx_session`, 7 days).
+- `proxy.ts` only redirects signed-out users; real checks live in `lib/dal.ts` (pages, actions) and in each Route Handler.
+- With Cache Components, anything that reads the session runs inside `<Suspense>` so the static shell still prerenders.
+- Sign-in methods now: demo workspace (shared, read-only) and development email. Google sign-in (Identity Platform) is planned.
 
-## Deploy on Vercel
+## Retrieval API contract
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`POST /api/retrieve` (signed-in) proxies to `POST {BACKEND_URL}/retrieve`, or answers from demo data.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```jsonc
+// request
+{ "query": "LLM-as-judge reliability", "k": 5 }
+// response
+{
+  "mode": "live" | "demo", "query": "...", "k": 5, "data_version": "20261012-pilot-backfill",
+  "results": [{ "post_id": "...", "author": "...", "author_followers": 12345, "created_at": "ISO 8601",
+                "text": "...", "similarity": 0.83, "y": 0.42, "likes": 10, "reposts": 2, "replies": 1,
+                "quotes": 0, "url": "https://x.com/<author>/status/<id>" | null }],
+  "knn": { "value": 0.31, "n_used": 20 }
+}
+```
+The zod schemas in `src/lib/retrieval-contract.ts` are the source of truth; the backend must return this shape.
+
+## Container
+
+```bash
+docker build -t vantagex-frontend src/frontend
+docker run -p 3000:3000 -e SESSION_SECRET=... vantagex-frontend
+```
+Multi-stage build on `node:22-alpine`, Next.js standalone server, non-root user, port 3000, health check at `/api/health`.
+Deploy target: Cloud Run (MS3/MS4), then GKE (MS5).

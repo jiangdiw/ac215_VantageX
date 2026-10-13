@@ -41,7 +41,7 @@ The core is our own data and model, not API calls: a versioned dataset of (post,
 | Vector DB | `chromadb/chroma` image in `docker-compose.yml` | Runs |
 | Retrieve (top-k + knn feature) | `src/retrieve/` | Runs on sample data |
 | Data versioning | `.dvc/`, GCS bucket | crawl -> push -> pull verified; first snapshot pending |
-| App (backend + UI) | — | MS2, not started |
+| Web app (Next.js) | `src/frontend/` | Skeleton, sign-in, account, retrieval page (demo mode); backend API pending |
 | Ranker, scoring API | — | MS3 |
 
 The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
@@ -52,6 +52,7 @@ The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 .
 ├── src/                    # one folder per service; each has its own pyproject.toml (+ Dockerfile, uv.lock)
 │   ├── crawl/              # Apify runner, canonical post.v1 schema, source adapters (see src/crawl/README.md)
+│   ├── frontend/           # Next.js web app: workspace UI, sign-in, retrieval (see src/frontend/README.md)
 │   ├── ingest/             # container: clean -> label -> chunk -> embed -> upsert into Chroma
 │   └── retrieve/           # container: embed query -> top-k similar posts + knn(x)
 ├── data/
@@ -63,6 +64,7 @@ The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 │   ├── gcp_setup.md        # GCP project, bucket, DVC remote, local auth (shared setup)
 │   ├── data_workflow.md    # crawl -> DVC -> GCS, and how teammates pull data
 │   ├── account_annotations.md  # subfield / role / affiliation labels (account.v1)
+│   ├── ui_spec.md          # UI principles, tokens, components
 │   └── ms2/                # MS2 write-up and architecture diagram
 ├── scripts/                # helper scripts (regenerate the synthetic sample)
 ├── tests/                  # unit tests, no Docker needed
@@ -97,6 +99,7 @@ make run                    # build, start Chroma, ingest sample data, print the
 | `make clean` | Stop services and delete the Chroma volume |
 | `make crawl SNAPSHOT=... SINCE=... UNTIL=...` | Crawl accounts into a new data snapshot (needs `APIFY_TOKEN`) |
 | `make data-push` / `make data-pull` | Upload a snapshot to GCS with DVC / download the current data version |
+| `make frontend-install` / `frontend-dev` / `frontend-test` / `frontend-build` | Web app: install, dev server (port 3000), tests + lint, production build |
 
 ## Configuration
 
@@ -109,6 +112,8 @@ Set in `.env` (see `.env.example`):
 | `DATA_VERSION` | `sample-v0` | ingest (written into vector metadata) |
 | `QUERY` | `LLM-as-judge reliability` | retrieve example |
 | `APIFY_TOKEN` | empty | crawl; only needed for real crawls |
+
+Web app variables (`SESSION_SECRET`, `AUTH_DEV_LOGIN`, `BACKEND_URL`, `PROFILE_STORE_PATH`): see [src/frontend/README.md](src/frontend/README.md).
 
 ## Conventions
 
