@@ -39,11 +39,24 @@ class RetrieveResponse(BaseModel):
     knn: Knn
 
 
+class MaterialChunk(BaseModel):
+    chunk_id: str
+    material_id: str
+    title: str
+    page: int
+    text: str
+    similarity: float
+    permission: Literal["publishable", "internal"]
+
+
 class DraftRequest(BaseModel):
     idea: str = Field(min_length=10, max_length=4000)
     n: int = Field(default=3, ge=1, le=8)
     context_k: int = Field(default=5, ge=0, le=20)
     material_ids: list[str] = Field(default_factory=list, max_length=20)
+    # Set by the web app's server (trusted caller) from the session; selects the personal index.
+    user_id: str | None = Field(default=None, max_length=200)
+    personal_k: int = Field(default=3, ge=0, le=10)
 
 
 class Draft(BaseModel):
@@ -51,7 +64,13 @@ class Draft(BaseModel):
     text: str
     rationale: str
     evidence_post_ids: list[str]
+    evidence_chunk_ids: list[str] = Field(default_factory=list)
     score: float | None = None  # ranker score, from MS3
+
+
+class DraftEvidence(BaseModel):
+    posts: list[RetrievedPost]
+    chunks: list[MaterialChunk]
 
 
 class DraftResponse(BaseModel):
@@ -59,3 +78,12 @@ class DraftResponse(BaseModel):
     model: str | None  # Claude model id; None = mock generator (no API key configured)
     data_version: str
     drafts: list[Draft]
+    evidence: DraftEvidence
+
+
+class MaterialInfo(BaseModel):
+    material_id: str
+    title: str
+    permission: Literal["publishable", "internal"]
+    source: str
+    chunks: int
