@@ -5,6 +5,7 @@ Guidance for coding agents (and humans) working in this repo. Project overview: 
 ## Layout
 - `src/crawl/`: Apify runner, canonical `post.v1` schema, source adapters, snapshot crawl CLI. Details: `src/crawl/README.md`.
 - `src/ingest/`, `src/retrieve/`: containers; clean/label/chunk/embed into Chroma, and the retrieval example.
+- `src/frontend/`: Next.js 16 web app (App Router, Cache Components). Details: `src/frontend/README.md`; UI rules: `docs/ui_spec.md`.
 - `data/`: `accounts/` (handle lists + `account.v1` annotations, in git), `raw/` and `canonical/` (DVC only, never git), `sample/` (synthetic).
 - `docs/`: `gcp_setup.md` (cloud project), `data_workflow.md` (crawl -> DVC -> GCS), `account_annotations.md` (subfield / role / affiliation definitions), `msN/` (milestone write-ups).
 
@@ -15,6 +16,8 @@ make test-crawl           # crawl schema, adapter and CLI tests (uv)
 make crawl SNAPSHOT=<YYYYMMDD-purpose> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD [ACCOUNTS=data/accounts/<list>.txt] [PER_ACCOUNT=300]
 make data-push            # dvc add data/raw data/canonical && dvc push; then commit data/*.dvc
 make data-pull            # dvc pull
+make frontend-dev         # web app on :3000 (demo mode without config)
+make frontend-test        # vitest + eslint
 ```
 Cloud: GCP project `vantagex-ac-215`; DVC remote `gcs` = `gs://vantagex-ac215-data/dvc_store`; auth via Application Default Credentials.
 Full data procedure: [docs/data_workflow.md](docs/data_workflow.md).
@@ -28,5 +31,6 @@ Full data procedure: [docs/data_workflow.md](docs/data_workflow.md).
 - Schema field names are English and follow the X API v2 data dictionary. If `schema.py` changes, run `python schema.py` to regenerate `schemas/post.v1.schema.json` (a test checks it), and bump the version for breaking changes.
 - Account annotations use the controlled vocabularies in `schema.py` (`Subfield`, `Role`); never invent new values in data files.
 - Tests use synthetic fixtures only, never real post text.
+- Frontend: Next.js 16 changed APIs (Proxy replaces Middleware, Cache Components). Read `node_modules/next/dist/docs/` before changing framework code. Auth checks go through `src/lib/dal.ts`; session reads sit inside `<Suspense>`. Follow `docs/ui_spec.md` (tokens, components, states). Public pages never show full scraped post text.
 - Git: one local commit per finished feature, conventional messages (`feat(crawl): ...`, `docs: ...`). Do not push or open PRs unless asked. This is a team repo (owner: Diwen); keep changes small and explain changes to others' modules.
 - Code, comments and docs in the repo are in English.
