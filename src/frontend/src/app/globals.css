@@ -1,26 +1,59 @@
 @import "tailwindcss";
 
+/*
+ * VantageX design tokens (see docs/ui_spec.md).
+ * Restrained black-and-gray UI; spectral color is reserved for the agent mark.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --vx-bg: #09090b;
+  --vx-surface: #111113;
+  --vx-surface-2: #18181b;
+  --vx-surface-3: #202024;
+  --vx-border: #232327;
+  --vx-border-strong: #34343a;
+  --vx-text: #f4f4f5;
+  --vx-text-muted: #a1a1aa;
+  --vx-text-subtle: #71717a;
+  --vx-primary: #fafafa;
+  --vx-primary-fg: #09090b;
+  --vx-success: #4ade80;
+  --vx-warning: #fbbf24;
+  --vx-danger: #f87171;
+  --vx-spectrum: conic-gradient(from 210deg, #6d5dfc, #2f80ff, #22d3ee, #f472b6, #a855f7, #6d5dfc);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-bg: var(--vx-bg);
+  --color-surface: var(--vx-surface);
+  --color-surface-2: var(--vx-surface-2);
+  --color-surface-3: var(--vx-surface-3);
+  --color-line: var(--vx-border);
+  --color-line-strong: var(--vx-border-strong);
+  --color-fg: var(--vx-text);
+  --color-muted: var(--vx-text-muted);
+  --color-subtle: var(--vx-text-subtle);
+  --color-primary: var(--vx-primary);
+  --color-primary-fg: var(--vx-primary-fg);
+  --color-success: var(--vx-success);
+  --color-warning: var(--vx-warning);
+  --color-danger: var(--vx-danger);
+  --radius-control: 10px;
+  --radius-card: 14px;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--vx-bg);
+  color: var(--vx-text);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--vx-text-muted);
+  outline-offset: 2px;
 }
