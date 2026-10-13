@@ -1,6 +1,6 @@
-"""Embedding backends. NOTE: this file is duplicated in src/retrieve/ so each container is self-contained.
+"""Embedding backends. NOTE: this file is duplicated in src/retrieve/ and src/api/app/ so each container is self-contained.
 
-Keep the two copies identical (`make sync-embedder` copies ingest -> retrieve).
+Keep the copies identical (`make sync-embedder` copies ingest -> retrieve, api).
 """
 import math
 import re
