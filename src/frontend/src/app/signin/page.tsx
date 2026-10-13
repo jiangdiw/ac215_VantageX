@@ -3,24 +3,16 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { AgentMark, Card } from "@/components/ui";
+import { googleEnabled } from "@/lib/auth";
 
-import { DemoSignInButton, DevSignInForm } from "./forms";
+import { SignInPanel } from "./forms";
 
 export const metadata: Metadata = { title: "Sign in" };
 
-async function DevSignIn() {
-  await connection(); // read the flag at request time, not at build time
-  if (process.env.AUTH_DEV_LOGIN !== "true") return null;
-  return (
-    <>
-      <div className="my-6 flex items-center gap-3 text-xs text-subtle">
-        <span className="h-px flex-1 bg-line" />
-        or use your email (development)
-        <span className="h-px flex-1 bg-line" />
-      </div>
-      <DevSignInForm />
-    </>
-  );
+/** Reads deployment config at request time (not baked in at build time). */
+async function Panel() {
+  await connection();
+  return <SignInPanel google={googleEnabled()} demo={Boolean(process.env.DEMO_USER_PASSWORD)} />;
 }
 
 export default function SignInPage() {
@@ -36,16 +28,10 @@ export default function SignInPage() {
           See which of your ideas resonate with researchers like you, backed by evidence from their posts.
         </p>
         <div className="mt-8">
-          <Suspense>
-            <DemoSignInButton />
-          </Suspense>
-          <Suspense>
-            <DevSignIn />
+          <Suspense fallback={<div className="h-64" />}>
+            <Panel />
           </Suspense>
         </div>
-        <p className="mt-8 text-xs leading-relaxed text-subtle">
-          The demo workspace uses synthetic data and needs no account. Google sign-in comes with the hosted deployment.
-        </p>
       </Card>
     </main>
   );

@@ -20,7 +20,7 @@ async function UserMenu() {
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium">{user.profile.displayName || user.name}</span>
         <span className="block truncate text-xs text-subtle">
-          {user.workspace === "demo" ? "Demo workspace" : "Personal workspace"}
+          {user.isDemo ? "Demo workspace" : "Personal workspace"}
         </span>
       </span>
     </Link>
