@@ -92,9 +92,9 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | `vantagex-db-postgres-password` | `postgres` superuser password (admin only; apps use IAM auth) | project Owners |
 | `vantagex-better-auth-secret` | Session signing secret (generated) | `vantagex-web` |
 | `vantagex-demo-user-password` | Password of the shared demo account (generated) | `vantagex-web` |
-| `vantagex-google-client-id` | Google OAuth client id | `vantagex-web` · **to be added** |
-| `vantagex-google-client-secret` | Google OAuth client secret | `vantagex-web` · **to be added** |
-| `vantagex-anthropic-api-key` | Claude API key for drafting | `vantagex-api` · **to be added** |
+| `vantagex-google-client-id` | Google OAuth client id | `vantagex-web` |
+| `vantagex-google-client-secret` | Google OAuth client secret | `vantagex-web` |
+| `vantagex-anthropic-api-key` | Claude API key for drafting | `vantagex-api` (VM `.env`, read at boot) |
 
 Read a value (Owners only): `gcloud secrets versions access latest --secret=<name>`.
 Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-file=-`.
