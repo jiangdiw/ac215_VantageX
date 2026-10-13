@@ -1,9 +1,10 @@
 "use client";
 
-import { ExternalLink, Search } from "lucide-react";
+import { ExternalLink, FileText, PenLine, Search } from "lucide-react";
 import { useState, useTransition } from "react";
 
-import { Badge, Button, Card, Label, Select, Spinner, Textarea, cx } from "@/components/ui";
+import { Badge, Button, Card, Chip, Label, Select, Spinner, Textarea, cx } from "@/components/ui";
+import type { DraftResponse } from "@/lib/drafts-contract";
 import type { RetrieveResponse, RetrievedPost } from "@/lib/retrieval-contract";
 
 const EXAMPLES = ["LLM-as-judge reliability", "retrieval-augmented generation evaluation", "reward hacking in RLHF"];
@@ -47,12 +48,68 @@ function PostResult({ post, rank }: { post: RetrievedPost; rank: number }) {
   );
 }
 
+function DraftResults({ data }: { data: DraftResponse }) {
+  const chunkById = new Map(data.evidence.chunks.map((c) => [c.chunk_id, c]));
+  const postById = new Map(data.evidence.posts.map((p) => [p.post_id, p]));
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-medium">Draft candidates</h2>
+        <Badge>{data.model ?? "Mock generator"}</Badge>
+        <Badge>{data.mode === "live" ? "Live index" : "Demo data"}</Badge>
+        <span className="text-xs text-subtle">
+          grounded in {data.evidence.chunks.length} excerpt(s) from your material and {data.evidence.posts.length} peer post(s)
+        </span>
+      </div>
+      {data.drafts.map((d) => (
+        <Card key={d.id} className="p-5">
+          <p className="whitespace-pre-line text-[15px] leading-relaxed">{d.text}</p>
+          <p className="mt-3 text-sm text-muted">{d.rationale}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {d.evidence_chunk_ids.map((id) => {
+              const c = chunkById.get(id);
+              return c ? (
+                <Chip key={id} icon={<FileText className="size-3.5" />}>
+                  {c.title}, p. {c.page}
+                </Chip>
+              ) : null;
+            })}
+            {d.evidence_post_ids.map((id) => {
+              const p = postById.get(id);
+              return p ? <Chip key={id}>@{p.author}</Chip> : null;
+            })}
+          </div>
+        </Card>
+      ))}
+    </section>
+  );
+}
+
 export function RetrievalPanel() {
   const [query, setQuery] = useState("");
   const [k, setK] = useState(5);
   const [data, setData] = useState<RetrieveResponse | null>(null);
+  const [drafts, setDrafts] = useState<DraftResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function runDrafts(idea: string) {
+    setError(null);
+    startTransition(async () => {
+      const res = await fetch("/api/drafts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ idea, n: 3, context_k: k }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDrafts(null);
+        setError(body.error ?? `Request failed (${res.status})`);
+        return;
+      }
+      setDrafts(body as DraftResponse);
+    });
+  }
 
   function run(q: string) {
     setError(null);
@@ -116,9 +173,19 @@ export function RetrievalPanel() {
                     </option>
                   ))}
                 </Select>
-                <Button type="submit" variant="primary" disabled={pending || query.trim().length < 3}>
+                <Button type="submit" variant="secondary" disabled={pending || query.trim().length < 3}>
                   {pending ? <Spinner /> : <Search className="size-4" />}
                   Find similar posts
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={pending || query.trim().length < 10}
+                  title={query.trim().length < 10 ? "Describe the idea in at least a sentence" : undefined}
+                  onClick={() => runDrafts(query)}
+                >
+                  {pending ? <Spinner /> : <PenLine className="size-4" />}
+                  Draft posts
                 </Button>
               </div>
             </div>
@@ -130,7 +197,8 @@ export function RetrievalPanel() {
             {error}
           </Card>
         )}
-        {!data && !error && !pending && (
+        {drafts && <DraftResults data={drafts} />}
+        {!data && !drafts && !error && !pending && (
           <p className="px-1 text-sm text-subtle">
             Results show posts from researchers in your niche that are closest to your idea, and how each performed
             relative to its author&apos;s usual engagement.

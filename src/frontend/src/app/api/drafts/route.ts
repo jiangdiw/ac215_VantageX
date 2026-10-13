@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await generateDrafts(parsed.data);
+    const result = await generateDrafts(parsed.data, user.userId);
     const db = await getDb();
     const [run] = await db
       .insert(draftRun)
