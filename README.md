@@ -55,13 +55,14 @@ The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 │   ├── ingest/             # container: clean -> label -> chunk -> embed -> upsert into Chroma
 │   └── retrieve/           # container: embed query -> top-k similar posts + knn(x)
 ├── data/
-│   ├── accounts/           # account lists for crawls (in git)
+│   ├── accounts/           # account lists + account.v1 annotations (in git)
 │   ├── raw/, canonical/    # crawl snapshots (DVC -> GCS only, never in git)
 │   ├── sample/             # small synthetic sample used by the default run
 │   └── DATA_VERSION.md     # snapshots and which data version each container uses
 ├── docs/
 │   ├── gcp_setup.md        # GCP project, bucket, DVC remote, local auth (shared setup)
 │   ├── data_workflow.md    # crawl -> DVC -> GCS, and how teammates pull data
+│   ├── account_annotations.md  # subfield / role / affiliation labels (account.v1)
 │   └── ms2/                # MS2 write-up and architecture diagram
 ├── scripts/                # helper scripts (regenerate the synthetic sample)
 ├── tests/                  # unit tests, no Docker needed
