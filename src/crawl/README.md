@@ -7,7 +7,8 @@ Collects X posts through Apify and turns them into canonical `post.v1` records.
 | `apify_runner.py` | Run an Apify actor with a spending cap; save raw items (JSONL) + run metadata |
 | `schema.py` | Canonical record (`PostRecord`) and the flat pipeline view (`to_pipeline_record`) |
 | `adapters/` | One module per data source: raw item -> `PostRecord` (`xquik.py` today) |
-| `schemas/post.v1.schema.json` | JSON Schema generated from `schema.py` (`python schema.py`) |
+| `crawl.py` | Snapshot crawl CLI (`make crawl`); see [docs/data_workflow.md](../../docs/data_workflow.md) |
+| `schemas/*.schema.json` | JSON Schemas for `post.v1` and `account.v1`, generated from `schema.py` (`python schema.py`) |
 | `tests/` | Schema and adapter tests on synthetic fixtures |
 
 ## Data layers
@@ -48,6 +49,13 @@ Canonical models reject unknown fields, so a typo cannot silently create a new f
 | `has_media`, `media_type` | attached media types: `none` / `image` / `video` (GIFs count as video) |
 | `has_link` | any URL entity pointing outside x.com / twitter.com |
 | `source` | `collection.source` |
+
+## Account annotations (`account.v1`)
+
+Subfield, role and affiliation are account-level labels we infer, not data X returns, so they are not stored on posts.
+`AccountRecord` in `schema.py` holds them (controlled vocabularies + provenance + screening metrics), one record per account in
+`data/accounts/<list>.accounts.jsonl`. `account_fields(row, load_accounts(path))` joins them onto a pipeline row as
+`author_subfield`, `author_role`, `author_affiliation`. Definitions: [docs/account_annotations.md](../../docs/account_annotations.md).
 
 ## Adding a data source
 

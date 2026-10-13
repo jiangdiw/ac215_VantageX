@@ -5,8 +5,8 @@ Guidance for coding agents (and humans) working in this repo. Project overview: 
 ## Layout
 - `src/crawl/`: Apify runner, canonical `post.v1` schema, source adapters, snapshot crawl CLI. Details: `src/crawl/README.md`.
 - `src/ingest/`, `src/retrieve/`: containers; clean/label/chunk/embed into Chroma, and the retrieval example.
-- `data/`: `accounts/` (in git), `raw/` and `canonical/` (DVC only, never git), `sample/` (synthetic).
-- `docs/`: `gcp_setup.md` (cloud project), `data_workflow.md` (crawl -> DVC -> GCS), `msN/` (milestone write-ups).
+- `data/`: `accounts/` (handle lists + `account.v1` annotations, in git), `raw/` and `canonical/` (DVC only, never git), `sample/` (synthetic).
+- `docs/`: `gcp_setup.md` (cloud project), `data_workflow.md` (crawl -> DVC -> GCS), `account_annotations.md` (subfield / role / affiliation definitions), `msN/` (milestone write-ups).
 
 ## Commands
 ```bash
@@ -26,6 +26,7 @@ Full data procedure: [docs/data_workflow.md](docs/data_workflow.md).
 - Every Apify run needs a spending cap (`max_total_charge_usd`); `crawl.py` sets one per run.
 - Downstream code reads the canonical schema (`to_pipeline_record` / `posts_flat.jsonl`), never source-specific fields. A new data source means a new adapter in `src/crawl/adapters/`.
 - Schema field names are English and follow the X API v2 data dictionary. If `schema.py` changes, run `python schema.py` to regenerate `schemas/post.v1.schema.json` (a test checks it), and bump the version for breaking changes.
+- Account annotations use the controlled vocabularies in `schema.py` (`Subfield`, `Role`); never invent new values in data files.
 - Tests use synthetic fixtures only, never real post text.
 - Git: one local commit per finished feature, conventional messages (`feat(crawl): ...`, `docs: ...`). Do not push or open PRs unless asked. This is a team repo (owner: Diwen); keep changes small and explain changes to others' modules.
 - Code, comments and docs in the repo are in English.

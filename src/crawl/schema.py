@@ -13,6 +13,9 @@ https://docs.x.com/x-api/fundamentals/data-dictionary
       collection      Collection  where, when and how the record was collected
       vendor_extra    dict        raw top-level keys the adapter did not map
 
+Account-level annotations we infer (subfield, role, affiliation) are a separate record,
+``AccountRecord`` (account.v1), joined to posts by author id / handle.
+
 Rules:
   * Nothing is dropped: unmapped source keys go to ``vendor_extra`` and the raw
     source output is stored separately, unchanged.
@@ -21,12 +24,12 @@ Rules:
   * Downstream code (cleaning, labels, RAG, ranker) reads ``to_pipeline_record``
     or the canonical fields, never source-specific keys.
 
-Run ``python schema.py`` to regenerate ``schemas/post.v1.schema.json``.
+Run ``python schema.py`` to regenerate ``schemas/post.v1.schema.json`` and ``schemas/account.v1.schema.json``.
 """
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -390,11 +393,100 @@ def to_pipeline_record(record: PostRecord) -> dict[str, Any]:
     }
 
 
-def write_json_schema(path: Path = JSON_SCHEMA_PATH) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(PostRecord.model_json_schema(), indent=2) + "\n", encoding="utf-8")
-    return path
+# ---------------------------------------------------------------- accounts (account.v1)
+#
+# Account-level annotations we infer ourselves (not returned by X). They live in their own
+# record, linked to posts by user id / handle, so they can be revised without re-crawling.
+# Value definitions: docs/account_annotations.md.
+
+ACCOUNT_SCHEMA_VERSION = "account.v1"
+ACCOUNT_JSON_SCHEMA_PATH = JSON_SCHEMA_PATH.parent / f"{ACCOUNT_SCHEMA_VERSION}.schema.json"
+
+Subfield = Literal[
+    "llm_nlp", "alignment_interp_safety", "rl", "robotics", "vision_generative",
+    "theory_optimization", "ml_systems_efficiency", "ml_for_science", "general_ml",
+    "ai_ethics_society", "unclear",
+]
+Role = Literal[
+    "professor", "academic_other", "postdoc", "phd_student", "undergraduate",
+    "industry_researcher", "industry_engineer", "researcher_nonprofit", "researcher_other",
+    "founder_exec", "other", "unclear",
+]
+
+
+class AccountAnnotations(_Model):
+    subfield: Subfield
+    subfield_source: Literal["bio", "seed_list", "manual", "none"]
+    role: Role
+    role_source: Literal["bio", "manual", "none"]
+    affiliation: str | None = None  # organisation(s) as stated in the bio, e.g. "CMU / OpenHands"
+    method: str  # how the labels were produced, e.g. "llm_bio_reading"
+    annotator: str  # who / what produced them
+    annotated_at: AwareDatetime
+    notes: str | None = None
+
+
+class AccountScreening(_Model):
+    """Metrics used to admit the account to a list; a snapshot, not refreshed."""
+
+    window_start: date
+    window_end: date  # inclusive
+    followers: int
+    original_posts: int  # originals (not reply / retweet) in the window, capped at ``original_posts_cap``
+    original_posts_cap: int
+    english_share: float  # lang == "en" over all original posts
+    english_share_linguistic: float | None = None  # same, over posts with a natural-language tag only
+    quote_share: float
+    passes_followers: bool
+    passes_frequency: bool
+    passes_english: bool
+
+
+class AccountRecord(_Model):
+    schema_version: Literal["account.v1"] = ACCOUNT_SCHEMA_VERSION
+    handle: str
+    user_id: str | None = None
+    lists: list[str] = Field(default_factory=list)  # account lists it belongs to, e.g. ["pilot_v1"]
+    annotations: AccountAnnotations
+    screening: AccountScreening | None = None
+
+    def to_json(self) -> str:
+        return self.model_dump_json(exclude_none=True)
+
+
+def load_accounts(path: Path) -> dict[str, AccountRecord]:
+    """account.v1 JSONL -> {lowercase handle: record}; also keyed by user id when known."""
+    index: dict[str, AccountRecord] = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rec = AccountRecord.model_validate_json(line)
+            index[rec.handle.lower()] = rec
+            if rec.user_id:
+                index[rec.user_id] = rec
+    return index
+
+
+def account_fields(row: dict[str, Any], accounts: dict[str, AccountRecord]) -> dict[str, Any]:
+    """Author annotations for one ``to_pipeline_record`` row (None when the author is unknown)."""
+    rec = accounts.get(row.get("author_id") or "") or accounts.get((row.get("author") or "").lower())
+    a = rec.annotations if rec else None
+    return {
+        "author_subfield": a.subfield if a else None,
+        "author_role": a.role if a else None,
+        "author_affiliation": a.affiliation if a else None,
+    }
+
+
+def write_json_schema(path: Path = JSON_SCHEMA_PATH) -> list[Path]:
+    """Write the JSON Schemas for post.v1 and account.v1 next to each other."""
+    out = []
+    for model, target in ((PostRecord, path), (AccountRecord, path.parent / ACCOUNT_JSON_SCHEMA_PATH.name)):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(model.model_json_schema(), indent=2) + "\n", encoding="utf-8")
+        out.append(target)
+    return out
 
 
 if __name__ == "__main__":
-    print(write_json_schema())
+    for p in write_json_schema():
+        print(p)
