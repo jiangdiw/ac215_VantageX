@@ -12,8 +12,8 @@ flowchart LR
   subgraph GCP["GCP project vantagex-ac-215 · us-central1"]
     W["Cloud Run: vantagex-web<br/>Next.js: UI, auth, user data"]
     SQL[("Cloud SQL: vantagex-db<br/>Postgres 17: users, profiles, runs")]
-    API["Cloud Run: vantagex-api<br/>FastAPI: retrieve, score, draft<br/>(planned)"]
-    VM["Compute Engine: vantagex-chroma<br/>ChromaDB: peer post vectors<br/>(planned)"]
+    API["VM vantagex-ml: api container<br/>FastAPI: retrieve, draft, materials"]
+    VM["VM vantagex-ml: chroma container<br/>ChromaDB: peer + personal indexes"]
     GCS[("GCS: vantagex-ac215-data<br/>DVC remote dvc_store")]
     CRAWL["Crawl job<br/>make crawl"]
     INGEST["Ingest job<br/>clean, label, chunk, embed"]
@@ -36,6 +36,39 @@ flowchart LR
 - The ML API never touches user tables; it returns results, the web app stores them (`retrieval_run`, `draft_run`).
 - Raw and canonical post data live only in the private bucket (DVC); Chroma is a derived index that can be rebuilt from it.
 
+## RAG design
+
+What MS2 asks of LLM teams (course + TA): data collection, chunking, vector DB integration, and a documented
+retrieval example. What we committed to the TA (email of 2026-10-07): frozen self-hosted embeddings, two indexes
+(peer + personal), grounded drafting, and the knn(x) feature for the ranker.
+
+| | Peer index | Personal index |
+|---|---|---|
+| Content | Posts from the tracked researcher accounts (`data/canonical/<snapshot>/posts_flat.jsonl`) | The user's own material (PDFs now; screenshots / voice notes later) |
+| Built by | `src/ingest` job (clean → label → chunk → embed → upsert), run by `deploy/vm/load-snapshot.sh` | `POST /materials` on the ML API (extract with pypdf → chunk → embed → upsert) |
+| Unit | One vector per post (very long posts split on word boundaries) | Paragraph-aware chunks of ≤ 600 characters, 100-character overlap between windows |
+| Metadata | `post_id, author, author_followers, created_at, created_ts, likes, reposts, replies, quotes, engagement, has_media, is_quote, y, has_label, data_version` | `user_id, material_id, title, source, page, chunk_index, permission` (`publishable` / `internal`) |
+| Collection | `peer_posts__qwen_qwen3_embedding_0_6b` | `personal__qwen_qwen3_embedding_0_6b` |
+
+- **Embedding:** Qwen3-Embedding-0.6B (frozen, CPU), L2-normalised, cosine distance; queries use the model's query instruction.
+  One collection per embedding model, so vectors of different models never mix.
+- **Retrieval (`POST /retrieve`):** embed the query → top-k peer posts (chunks deduplicated per post), each with its
+  engagement relative to the author's usual (`y`). Plus **knn(x)** = similarity-weighted mean `y` of the 20 most similar
+  labeled posts from the last 30 days (`KNN_WINDOW_DAYS`), the knn-only baseline and later a ranker feature.
+- **Grounded drafting (`POST /draft`):**
+  1. retrieve the user's **publishable** chunks (filtered by `user_id`, optional `material_ids`); `internal` chunks never
+     reach the model;
+  2. retrieve similar peer posts;
+  3. Claude (`claude-opus-5-5`, effort `medium`, JSON-schema output, server-side refusal fallback) writes N candidates.
+     Facts may come only from the idea or the user's excerpts; peer posts inform format and angle only. Each draft cites
+     the chunk ids and post ids it used; unknown ids are dropped.
+  4. Without `ANTHROPIC_API_KEY` a deterministic mock generator runs the same flow (`model: null` in the response).
+- **Access:** the ML API is reachable only inside the VPC; only the web app calls it, server-side, with the session's
+  user id. Retrieved post text is shown to signed-in users only.
+- **Versioning:** the peer collection stores the DVC snapshot name as `data_version`; every response carries it, and the
+  web app stores it with each run (`retrieval_run`, `draft_run`).
+- **Later:** ranker scores on drafts (MS3), Source library upload UI (MS3), OCR for scanned PDFs, daily topic clustering.
+
 ## Resource inventory
 
 | Resource | ID / address | Location | Purpose | Status |
@@ -44,12 +77,12 @@ flowchart LR
 | GCS bucket | `gs://vantagex-ac215-data` | US multi-region, private | DVC remote `gs://vantagex-ac215-data/dvc_store` | Live |
 | Cloud SQL instance | `vantagex-db` · connection `vantagex-ac-215:us-central1:vantagex-db` | us-central1-a | Postgres 17, `db-f1-micro`, 10 GB SSD, daily backups 08:00 UTC, deletion protection, IAM DB auth on | Live |
 | Cloud SQL database | `vantagex` (on `vantagex-db`) | | App data (Drizzle migrations in `src/frontend/drizzle/`) | Live |
-| Artifact Registry | `us-central1-docker.pkg.dev/vantagex-ac-215/vantagex` | us-central1 | Container images | Live (empty) |
+| Artifact Registry | `us-central1-docker.pkg.dev/vantagex-ac-215/vantagex` | us-central1 | Container images `web`, `api`, `ingest` (tag = git short sha), built with Cloud Build | Live |
 | Service account | `vantagex-web@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the web app | Live |
 | Service account | `vantagex-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the ML API | Live |
-| Cloud Run service | `vantagex-web` | us-central1 | Next.js app | Planned |
-| Cloud Run service | `vantagex-api` | us-central1 | FastAPI ML API | Planned |
-| Compute Engine VM | `vantagex-chroma` | us-central1 | ChromaDB container + persistent disk | Planned (needs approval: ~$0.07/h) |
+| Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<git sha>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
+| ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft`, `/materials` | Live |
+| Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
 | Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
 
 ### Secret Manager (all replicated in us-central1 only, per the harvard.edu location policy)
@@ -72,18 +105,18 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 |---|---|
 | 5 team members | Project Owner |
 | `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 4 secrets |
-| `vantagex-api` | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, secret accessor on `vantagex-anthropic-api-key` |
+| `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
 
 ## Containers
 
 | Container | Source | Image | Runs on (now → target) | Status |
 |---|---|---|---|---|
-| web | `src/frontend/Dockerfile` | `…/vantagex/web` | dev server → Cloud Run `vantagex-web` → GKE (MS5) | Built locally (standalone); not deployed |
-| api | `src/api/` (to create) | `…/vantagex/api` | → Cloud Run `vantagex-api` | Contract defined (`/retrieve`, `/draft`); not built |
+| web | `src/frontend/Dockerfile` | `…/vantagex/web:<git sha>` | Cloud Run `vantagex-web` → GKE (MS5) | Live |
+| api | `src/api/Dockerfile` | `…/vantagex/api:<git sha>` | VM `vantagex-ml` (compose service `api`, port 8080, VPC only) | Live |
 | crawl | `src/crawl/` (Dockerfile to add) | `…/vantagex/crawl` | laptop (`make crawl`) → Cloud Run Job (scheduled) | CLI live; container pending |
-| ingest | `src/ingest/Dockerfile` | `…/vantagex/ingest` | docker compose → VM / Cloud Run Job | Runs on sample data |
+| ingest | `src/ingest/Dockerfile` | `…/vantagex/ingest:<git sha>` | VM `vantagex-ml` (compose profile `jobs`, run by `deploy/vm/load-snapshot.sh`) | Live (one-off job) |
 | retrieve | `src/retrieve/Dockerfile` | `…/vantagex/retrieve` | docker compose (one-off example) → merged into api | Runs on sample data |
-| chroma | upstream `chromadb/chroma:1.0.0` | — | docker compose → VM `vantagex-chroma` → GKE + PVC (MS5) | Compose only |
+| chroma | upstream `chromadb/chroma:1.0.0` | — | VM `vantagex-ml` (compose service `chroma`, data in `/var/lib/vantagex/chroma`, port 8000 bound to localhost) → GKE + PVC (MS5) | Live |
 | postgres | managed, **no container in the cloud** | — | Cloud SQL `vantagex-db` (local alternative: `postgres:16` via `DATABASE_URL`) | Live |
 
 ## Database (Cloud SQL)
@@ -107,21 +140,26 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 
 | Variable | Source | Value |
 |---|---|---|
-| `BETTER_AUTH_URL` | env (`deploy/web.env.yaml`) | Public URL of the service (set after first deploy) |
+| `BETTER_AUTH_URL` | env (`deploy/web.env.yaml`) | `https://vantagex-web-977384219102.us-central1.run.app` |
 | `BETTER_AUTH_SECRET` | secret `vantagex-better-auth-secret` | — |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | secrets `vantagex-google-client-id` / `-secret` | — |
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | env / secret `vantagex-demo-user-password` | `demo@vantagex.app` |
 | `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER`, `DB_ROLE` | env | `vantagex-ac-215:us-central1:vantagex-db`, `vantagex`, `vantagex-web@vantagex-ac-215.iam`, `vantagex_app` |
-| `BACKEND_URL` | env | URL of `vantagex-api` (empty = demo retrieval and demo drafts) |
+| `BACKEND_URL` | env | `http://10.128.0.2:8080` (ML API on the VM; empty = demo retrieval and demo drafts) |
 
 Local development: copy `src/frontend/.env.example` to `src/frontend/.env.local` (git-ignored).
 
-### ML API (`vantagex-api`, planned)
+### ML API (container `api` on VM `vantagex-ml`)
+
+Set in `deploy/vm/compose.yaml`; `deploy/api.env.yaml` keeps the same values for a future Cloud Run deployment.
 
 | Variable | Source | Value |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | secret `vantagex-anthropic-api-key` | — |
-| `CLAUDE_MODEL`, `CHROMA_HOST`, `CHROMA_PORT`, `EMBED_MODEL`, `DATA_VERSION`, `GCS_BUCKET` | env (`deploy/api.env.yaml`) | see file |
+| `ANTHROPIC_API_KEY` | secret `vantagex-anthropic-api-key`, read by `deploy/vm/startup.sh` into `/var/lib/vantagex/.env` | unset → mock drafter |
+| `CLAUDE_MODEL`, `CLAUDE_EFFORT` | compose | `claude-opus-5-5`, `medium` |
+| `CHROMA_HOST`, `CHROMA_PORT` | compose | `chroma`, `8000` (compose network) |
+| `EMBED_MODEL` | compose | `Qwen/Qwen3-Embedding-0.6B` |
+| `API_TAG`, `INGEST_TAG` | instance metadata `api-tag`, `ingest-tag` → `.env` | git short sha of the image |
 
 ## API surface (web app)
 
@@ -134,19 +172,48 @@ Local development: copy `src/frontend/.env.example` to `src/frontend/.env.local`
 
 Contracts: `src/frontend/src/lib/retrieval-contract.ts`, `src/frontend/src/lib/drafts-contract.ts` (the Python API must match).
 
-## Deploying the web app (Cloud Run)
+## Deploying
+
+### Images (Cloud Build)
 
 ```bash
-gcloud services enable cloudbuild.googleapis.com
-gcloud builds submit src/frontend --tag us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$(git rev-parse --short HEAD)
+TAG=$(git rev-parse --short HEAD)
+gcloud builds submit src/frontend --tag us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$TAG
+gcloud builds submit src/api      --tag us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/api:$TAG
+gcloud builds submit src/ingest   --tag us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/ingest:$TAG
+```
+Each service has a `.gcloudignore` so only source is uploaded. Use the default (global) build pool; the regional pool
+queued indefinitely for this project.
+
+### Web app (Cloud Run)
+
+```bash
 gcloud run deploy vantagex-web --region us-central1 \
-  --image us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$(git rev-parse --short HEAD) \
+  --image us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$TAG \
   --service-account vantagex-web@vantagex-ac-215.iam.gserviceaccount.com \
   --env-vars-file deploy/web.env.yaml \
-  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest,GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest \
-  --allow-unauthenticated
+  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest \
+  --network default --subnet default --vpc-egress private-ranges-only \
+  --allow-unauthenticated --port 3000 --memory 1Gi --cpu 1 --min-instances 0 --max-instances 3
 ```
-After the first deploy, put the service URL in `BETTER_AUTH_URL` and add `<URL>/api/auth/callback/google` to the OAuth client.
+Once the Google OAuth secrets have a version, add
+`GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest` to `--set-secrets`.
+Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` URL fails the auth origin check.
+
+### ML VM (`vantagex-ml`)
+
+| What | How |
+|---|---|
+| Services | `deploy/vm/compose.yaml` (chroma, api; ingest as a job), stored as instance metadata `vantagex-compose` |
+| Boot | `deploy/vm/startup.sh` (metadata `startup-script`): installs Docker, logs in to Artifact Registry, reads the Claude key from Secret Manager into `/var/lib/vantagex/.env`, starts chroma + api |
+| New API / ingest image | `gcloud compute instances add-metadata vantagex-ml --zone us-central1-a --metadata api-tag=$TAG,ingest-tag=$TAG` then `gcloud compute ssh vantagex-ml --zone us-central1-a --command "sudo google_metadata_script_runner startup"` |
+| Load a data snapshot | `deploy/vm/load-snapshot.sh <snapshot>` (copies `posts_flat.jsonl` from the DVC remote, runs ingest, restarts the API) |
+| Resize for ingest | Embedding is CPU-bound (torch uses one thread per physical core; e2-standard-2 has one). Before a full ingest: `gcloud compute instances stop vantagex-ml --zone us-central1-a && gcloud compute instances set-machine-type vantagex-ml --zone us-central1-a --machine-type n2-highcpu-16 && gcloud compute instances start vantagex-ml --zone us-central1-a`; afterwards the same with `e2-standard-2`. Services come back on boot. |
+| Retrieval example | `deploy/vm/retrieval-example.sh "<query>" [user_id] > docs/ms2/retrieval_example.md` |
+| Call the API locally | `gcloud compute ssh vantagex-ml --zone us-central1-a -- -L 8080:localhost:8080`, then `BACKEND_URL=http://localhost:8080` in `src/frontend/.env.local` |
+| Logs | `gcloud compute ssh vantagex-ml --zone us-central1-a --command "sudo docker logs --tail 100 vantagex_api_1"` |
+| Data on disk | `/var/lib/vantagex/{chroma,hf_cache,data,outputs}` on the boot disk |
+| Stop billing when idle | `gcloud compute instances stop vantagex-ml --zone us-central1-a` (Cloud Run then gets errors from `/api/retrieve` and `/api/drafts`) |
 
 ## Manual setup (needs a person in the Console)
 
@@ -154,11 +221,14 @@ After the first deploy, put the service URL in `BETTER_AUTH_URL` and add `<URL>/
    - Audience: **External**. While "Testing", only listed test users (≤100) can sign in; after **Publish app**
      (In production) anyone with a Google account can. We only request `openid email profile`, which needs no Google review.
      ("Internal" would limit sign-in to harvard.edu accounts; that excludes the course staff's other accounts.)
-   - Clients → Create client → Web application. Authorized JavaScript origins: `http://localhost:3000` (+ the Cloud Run URL).
-     Authorized redirect URIs: `http://localhost:3000/api/auth/callback/google` (+ `<Cloud Run URL>/api/auth/callback/google`).
+   - Clients → Create client → Web application. Authorized JavaScript origins: `http://localhost:3000` and
+     `https://vantagex-web-977384219102.us-central1.run.app`. Authorized redirect URIs: the same two origins +
+     `/api/auth/callback/google`.
    - Store the values: `printf %s "<client id>" | gcloud secrets versions add vantagex-google-client-id --data-file=-`
      and the same for `vantagex-google-client-secret`; for local dev also put them in `src/frontend/.env.local`.
-2. **Anthropic API key** (drafting, ML API): `printf %s "<key>" | gcloud secrets versions add vantagex-anthropic-api-key --data-file=-`.
+   - Redeploy `vantagex-web` with the two extra `--set-secrets` entries (see Deploying → Web app).
+2. **Anthropic API key** (drafting, ML API): `printf %s "<key>" | gcloud secrets versions add vantagex-anthropic-api-key --data-file=-`,
+   then re-run the VM startup script (see Deploying → ML VM); `/health` then reports `"drafter": "claude"`.
 3. **Each teammate, once:** `gcloud auth application-default login`, copy `src/frontend/.env.example` to `.env.local`,
    set `DB_IAM_USER` to their Google email (their IAM DB user already exists), `npm run db:migrate` is not needed (shared DB).
 
@@ -170,4 +240,5 @@ After the first deploy, put the service URL in `BETTER_AUTH_URL` and add `<URL>/
 | GCS (~50 MB) | < $0.01 / month |
 | Secret Manager (6 secrets) | < $0.50 / month |
 | Cloud Run | pay per request; free tier covers development |
+| VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |
 | Apify Starter | $19 credit / month (personal) |
