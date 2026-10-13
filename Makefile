@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl lock sync-embedder clean crawl data-push data-pull
+.PHONY: run up down test test-crawl lock sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -52,3 +52,18 @@ data-push:
 # Download the data version referenced by the current commit.
 data-pull:
 	dvc pull
+
+# --- Frontend (Next.js, src/frontend; see src/frontend/README.md) ---
+frontend-install:
+	npm --prefix src/frontend ci
+
+frontend-dev:
+	npm --prefix src/frontend run dev
+
+# Unit tests + lint
+frontend-test:
+	npm --prefix src/frontend test
+	npm --prefix src/frontend run lint
+
+frontend-build:
+	npm --prefix src/frontend run build
