@@ -37,13 +37,13 @@ The core is our own data and model, not API calls: a versioned dataset of (post,
 | Component | Folder | Status |
 |---|---|---|
 | Crawl (Apify client, `post.v1` schema, source adapters) | `src/crawl/` | Runner, schema and xquik adapter done; container pending |
-| Ingest (clean, label, chunk, embed, index) | `src/ingest/` | Runs on sample data |
-| Vector DB | `chromadb/chroma` image in `docker-compose.yml` | Runs |
+| Ingest (clean, label, chunk, embed, index) | `src/ingest/` | Runs on sample data locally and on the pilot snapshot on VM `vantagex-ml` |
 | Retrieve (top-k + knn feature) | `src/retrieve/` | Runs on sample data |
-| Data versioning | `.dvc/`, GCS bucket | crawl -> push -> pull verified; first snapshot pending |
-| Web app (Next.js) | `src/frontend/` | Google + email sign-in (Better Auth), account, retrieval and draft APIs (demo mode until the ML API exists) |
+| Data versioning | `.dvc/`, GCS bucket | Snapshot `20261012-pilot-backfill` (30 accounts, 3,264 posts) pushed and pull-verified |
+| Web app (Next.js) | `src/frontend/` | Live on Cloud Run: https://vantagex-web-977384219102.us-central1.run.app (email + demo sign-in; Google once the OAuth client exists), retrieval and drafting |
 | App database | Cloud SQL `vantagex-db` (Postgres 17, Drizzle) | Live: users, sessions, profiles, retrieval and draft runs |
-| ML API (FastAPI) | `src/api/` | Planned: `/retrieve`, `/score`, `/draft` |
+| ML API (FastAPI) | `src/api/` | Live on VM `vantagex-ml`: `/retrieve`, `/draft` (Claude, mock without key), `/materials`; `/score` in MS3 |
+| Vector DB | ChromaDB on VM `vantagex-ml` (local: `docker-compose.yml`) | Live: peer index (pilot snapshot) + personal index (user material) |
 | Ranker, scoring API | — | MS3 |
 
 Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructure.md). The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
@@ -53,6 +53,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 ```
 .
 ├── src/                    # one folder per service; each has its own pyproject.toml (+ Dockerfile, uv.lock)
+│   ├── api/                # FastAPI ML service: retrieval, personal index, grounded drafting (Claude)
 │   ├── crawl/              # Apify runner, canonical post.v1 schema, source adapters (see src/crawl/README.md)
 │   ├── frontend/           # Next.js web app: workspace UI, sign-in, retrieval (see src/frontend/README.md)
 │   ├── ingest/             # container: clean -> label -> chunk -> embed -> upsert into Chroma
@@ -74,7 +75,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 ├── outputs/                # run outputs (git-ignored)
 ├── .dvc/                   # DVC config (remote: gs://vantagex-ac215-data/dvc_store)
 ├── docker-compose.yml      # chroma + ingest + retrieve
-├── deploy/                 # Cloud Run env files (non-secret) for web and api
+├── deploy/                 # Cloud Run env files; vm/ = compose, boot script, snapshot loader for vantagex-ml
 ├── Makefile                # run / test / crawl / data / lock targets
 ├── CLAUDE.md               # rules and commands for coding agents
 └── .env.example            # config template; copy to .env
@@ -99,6 +100,7 @@ make run                    # build, start Chroma, ingest sample data, print the
 | `make up` / `make down` | Start / stop all services |
 | `make test` | Run unit tests (ingest / retrieve) |
 | `make test-crawl` | Run crawl schema and adapter tests (uses uv) |
+| `make test-api` | Run ML API tests (in-memory Chroma, mock drafter) |
 | `make lock` | Refresh `uv.lock` for each container after changing `pyproject.toml` |
 | `make clean` | Stop services and delete the Chroma volume |
 | `make crawl SNAPSHOT=... SINCE=... UNTIL=...` | Crawl accounts into a new data snapshot (needs `APIFY_TOKEN`) |
