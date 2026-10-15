@@ -19,7 +19,7 @@ services:
       CHROMA_PORT: "8000"
       ANONYMIZED_TELEMETRY: "False"
       EMBED_MODEL: ${EMBED_MODEL:-Qwen/Qwen3-Embedding-0.6B}
-      DATA_PATH: /data/sample/sample_posts.jsonl
+      DATA_PATH: ${DATA_PATH:-/data/sample/sample_posts.jsonl}
       DATA_VERSION: ${DATA_VERSION:-sample-v0}
       OUTPUT_DIR: /outputs
     volumes:
@@ -42,6 +42,18 @@ services:
     volumes:
       - ./outputs:/outputs
       - hf_cache:/root/.cache/huggingface
+
+  # Not part of `make run` (needs an Apify token and costs money). Run it explicitly:
+  #   docker compose run --rm crawl backfill --accounts /data/accounts/pilot_v1.txt \
+  #     --since 2026-04-12 --until 2026-10-12 --snapshot <name>
+  crawl:
+    build: ./src/crawl
+    profiles: ["crawl"]
+    environment:
+      APIFY_TOKEN: ${APIFY_TOKEN:-}
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
 
 volumes:
   chroma_data:
