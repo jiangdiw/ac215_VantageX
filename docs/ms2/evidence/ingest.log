@@ -1,0 +1,9 @@
+ingest-1  | [ingest] data=/data/sample/sample_posts.jsonl version=sample-v0 embed_model=Qwen/Qwen3-Embedding-0.6B
+ingest-1  | [ingest] cleaning stats: {'input': 60, 'retweet': 1, 'reply': 1, 'non_english': 1, 'empty': 0, 'duplicate': 1, 'kept': 56}
+ingest-1  | [ingest] 56 posts -> 56 chunks (44 posts have a label y)
+ingest-1  | Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+ingest-1  | Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights: 100%|██████████| 310/310 [00:00<00:00, 9203.89it/s]
+ingest-1  | Failed to send telemetry event ClientStartEvent: capture() takes 1 positional argument but 3 were given
+ingest-1  | [ingest] upserted 56/56
+ingest-1  | [ingest] collection 'peer_posts__qwen_qwen3_embedding_0_6b' now holds 56 vectors
+ingest-1  | [ingest] done

@@ -1,0 +1,559 @@
+start 2026-10-19T17:21:27Z
+db6e3d1
+docker compose build
+ Image ac215_project-retrieve Building 
+ Image ac215_project-ingest Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.12kB done
+#1 DONE 0.0s
+
+#2 [retrieve internal] load build definition from Dockerfile
+#2 transferring dockerfile: 550B done
+#2 DONE 0.0s
+
+#3 [ingest internal] load build definition from Dockerfile
+#3 transferring dockerfile: 548B done
+#3 DONE 0.0s
+
+#4 [retrieve internal] load metadata for docker.io/library/python:3.12-slim
+#4 ...
+
+#5 [auth] library/python:pull token for registry-1.docker.io
+#5 DONE 0.0s
+
+#6 [retrieve internal] load metadata for ghcr.io/astral-sh/uv:latest
+#6 DONE 2.9s
+
+#4 [ingest internal] load metadata for docker.io/library/python:3.12-slim
+#4 DONE 3.0s
+
+#7 [ingest internal] load .dockerignore
+#7 transferring context: 2B done
+#7 DONE 0.0s
+
+#8 [retrieve internal] load .dockerignore
+#8 transferring context: 2B done
+#8 DONE 0.0s
+
+#9 [ingest stage-0 1/6] FROM docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#9 resolve docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.0s done
+#9 ...
+
+#10 [ingest internal] load build context
+#10 transferring context: 725.27kB 0.0s done
+#10 DONE 0.0s
+
+#11 [retrieve internal] load build context
+#11 transferring context: 721.50kB 0.0s done
+#11 DONE 0.0s
+
+#9 [ingest stage-0 1/6] FROM docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#9 sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 10.37kB / 10.37kB done
+#9 sha256:16bf2b5c59a08523519d3c8589deca849285dee1d62a3653e124c3dba340f15e 1.75kB / 1.75kB done
+#9 sha256:ce9a404c2c0138e747a43e6ea022d2f7e670ed868df35d627a663ba7fb940ea9 5.68kB / 5.68kB done
+#9 sha256:bbeda6b4abb749f743f4547ef5a28070a14de8caef211daa5afb78d5b5fa21ba 0B / 30.20MB 0.1s
+#9 sha256:387b25ff7b944c188f58f0e8633fb93428b7418b9af0549618f96ce8fd56da5f 0B / 1.28MB 0.1s
+#9 sha256:4dbdca1a513d31094476a7f745c8278b0ca94c30b9bc66ec65b9faebff263a16 0B / 12.06MB 0.1s
+#9 sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 10.37kB / 10.37kB done
+#9 sha256:16bf2b5c59a08523519d3c8589deca849285dee1d62a3653e124c3dba340f15e 1.75kB / 1.75kB done
+#9 sha256:ce9a404c2c0138e747a43e6ea022d2f7e670ed868df35d627a663ba7fb940ea9 5.68kB / 5.68kB done
+#9 sha256:bbeda6b4abb749f743f4547ef5a28070a14de8caef211daa5afb78d5b5fa21ba 2.10MB / 30.20MB 0.2s
+#9 sha256:bbeda6b4abb749f743f4547ef5a28070a14de8caef211daa5afb78d5b5fa21ba 22.02MB / 30.20MB 0.5s
+#9 sha256:387b25ff7b944c188f58f0e8633fb93428b7418b9af0549618f96ce8fd56da5f 1.28MB / 1.28MB 0.4s done
+#9 sha256:4dbdca1a513d31094476a7f745c8278b0ca94c30b9bc66ec65b9faebff263a16 2.10MB / 12.06MB 0.5s
+#9 sha256:6e2fcafe72a4c4e812d11805d3f8f7b8fddd43ac39a29aadbe0a93b079d60e18 249B / 249B 0.5s done
+#9 sha256:bbeda6b4abb749f743f4547ef5a28070a14de8caef211daa5afb78d5b5fa21ba 30.20MB / 30.20MB 0.6s done
+#9 sha256:4dbdca1a513d31094476a7f745c8278b0ca94c30b9bc66ec65b9faebff263a16 7.34MB / 12.06MB 0.6s
+#9 sha256:6e2fcafe72a4c4e812d11805d3f8f7b8fddd43ac39a29aadbe0a93b079d60e18 249B / 249B 0.5s done
+#9 sha256:4dbdca1a513d31094476a7f745c8278b0ca94c30b9bc66ec65b9faebff263a16 12.06MB / 12.06MB 0.6s done
+#9 extracting sha256:bbeda6b4abb749f743f4547ef5a28070a14de8caef211daa5afb78d5b5fa21ba
+#9 ...
+
+#12 [ingest] FROM ghcr.io/astral-sh/uv:latest@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336
+#12 resolve ghcr.io/astral-sh/uv:latest@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336 0.0s done
+#12 sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336 2.19kB / 2.19kB done
+#12 sha256:c4ca260ce2a921fb9ea59c6619d4c88c34990b4272524115ab61a70b647d2755 669B / 669B done
+#12 sha256:35f83ea9ed29d4de1b8fe4968a544b8b87aac1bc11bc5cb86a03a9e56874238b 1.30kB / 1.30kB done
+#12 sha256:c3e9ced48c37cfac88cf329678146a18123a27ceebb5507db5ce6bb659fe1698 18.29MB / 18.29MB 0.9s done
+#12 sha256:52bc5eaf5677827ac435195fd041096dac8f9f5d192dfb1946df656af91c5c9f 98B / 98B 0.8s done
+#12 extracting sha256:c3e9ced48c37cfac88cf329678146a18123a27ceebb5507db5ce6bb659fe1698 0.1s done
+#12 extracting sha256:52bc5eaf5677827ac435195fd041096dac8f9f5d192dfb1946df656af91c5c9f done
+#12 DONE 1.1s
+
+#9 [ingest stage-0 1/6] FROM docker.io/library/python:3.12-slim@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#9 extracting sha256:bbeda6b4abb749f743f4547ef5a28070a14de8caef211daa5afb78d5b5fa21ba 0.6s done
+#9 extracting sha256:387b25ff7b944c188f58f0e8633fb93428b7418b9af0549618f96ce8fd56da5f 0.0s done
+#9 extracting sha256:387b25ff7b944c188f58f0e8633fb93428b7418b9af0549618f96ce8fd56da5f 0.0s done
+#9 extracting sha256:4dbdca1a513d31094476a7f745c8278b0ca94c30b9bc66ec65b9faebff263a16 0.1s
+#9 extracting sha256:4dbdca1a513d31094476a7f745c8278b0ca94c30b9bc66ec65b9faebff263a16 0.3s done
+#9 extracting sha256:4dbdca1a513d31094476a7f745c8278b0ca94c30b9bc66ec65b9faebff263a16 0.3s done
+#9 extracting sha256:6e2fcafe72a4c4e812d11805d3f8f7b8fddd43ac39a29aadbe0a93b079d60e18 done
+#9 DONE 1.8s
+
+#13 [retrieve stage-0 2/6] COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+#13 DONE 0.1s
+
+#14 [retrieve stage-0 3/6] WORKDIR /app
+#14 DONE 0.0s
+
+#15 [retrieve stage-0 4/6] COPY pyproject.toml uv.lock* ./
+#15 DONE 0.0s
+
+#16 [ingest stage-0 4/6] COPY pyproject.toml uv.lock* ./
+#16 DONE 0.0s
+
+#17 [ingest stage-0 5/6] RUN uv sync --no-dev --no-install-project
+#17 0.204 Using CPython 3.12.15 interpreter at: /usr/local/bin/python3
+#17 0.204 Creating virtual environment at: .venv
+#17 0.210 Resolved 111 packages in 1ms
+#17 0.427 Downloading pygments (1.2MiB)
+#17 0.429 Downloading sympy (6.0MiB)
+#17 0.548 Downloading kubernetes (7.2MiB)
+#17 0.548 Downloading networkx (2.0MiB)
+#17 0.550 Downloading hf-xet (3.8MiB)
+#17 0.551 Downloading aiohttp (1.8MiB)
+#17 0.551 Downloading scikit-learn (8.5MiB)
+#17 0.552 Downloading pydantic-core (2.0MiB)
+#17 0.552 Downloading transformers (12.0MiB)
+#17 0.552 Downloading grpcio (6.7MiB)
+#17 0.552 Downloading scipy (32.4MiB)
+#17 0.553 Downloading onnxruntime (20.4MiB)
+#17 0.553 Downloading uvloop (4.2MiB)
+#17 0.553 Downloading tokenizers (3.4MiB)
+#17 0.553 Downloading numpy (15.0MiB)
+#17 0.557 Downloading chromadb (16.3MiB)
+#17 0.572 Downloading chroma-hnswlib (2.3MiB)
+#17 1.347  Downloaded pygments
+#17 1.452 Downloading torch (151.9MiB)
+#17 1.630  Downloaded aiohttp
+#17 1.631  Downloaded pydantic-core
+#17 1.657  Downloaded networkx
+#17 1.695  Downloaded chroma-hnswlib
+#17 1.871  Downloaded tokenizers
+#17 1.941  Downloaded hf-xet
+#17 2.132  Downloaded uvloop
+#17 2.380  Downloaded sympy
+#17 2.456  Downloaded grpcio
+#17 2.528  Downloaded kubernetes
+#17 2.732  Downloaded scikit-learn
+#17 3.230  Downloaded transformers
+#17 3.472  Downloaded numpy
+#17 3.883  Downloaded chromadb
+#17 4.019  Downloaded onnxruntime
+#17 4.392  Downloaded scipy
+#17 ...
+
+#18 [retrieve stage-0 5/6] RUN uv sync --no-dev --no-install-project
+#18 0.207 Using CPython 3.12.15 interpreter at: /usr/local/bin/python3
+#18 0.207 Creating virtual environment at: .venv
+#18 0.212 Resolved 111 packages in 1ms
+#18 0.560 Downloading sympy (6.0MiB)
+#18 0.560 Downloading uvloop (4.2MiB)
+#18 0.561 Downloading pydantic-core (2.0MiB)
+#18 0.561 Downloading pygments (1.2MiB)
+#18 0.563 Downloading networkx (2.0MiB)
+#18 0.563 Downloading scipy (32.4MiB)
+#18 0.564 Downloading aiohttp (1.8MiB)
+#18 0.564 Downloading kubernetes (7.2MiB)
+#18 0.564 Downloading numpy (15.0MiB)
+#18 0.565 Downloading transformers (12.0MiB)
+#18 0.565 Downloading hf-xet (3.8MiB)
+#18 0.565 Downloading scikit-learn (8.5MiB)
+#18 0.565 Downloading grpcio (6.7MiB)
+#18 0.566 Downloading tokenizers (3.4MiB)
+#18 0.566 Downloading onnxruntime (20.4MiB)
+#18 0.566 Downloading chromadb (16.3MiB)
+#18 0.567 Downloading chroma-hnswlib (2.3MiB)
+#18 0.653 Downloading torch (151.9MiB)
+#18 1.405  Downloaded pygments
+#18 1.711  Downloaded aiohttp
+#18 1.728  Downloaded pydantic-core
+#18 1.746  Downloaded networkx
+#18 1.806  Downloaded chroma-hnswlib
+#18 2.147  Downloaded tokenizers
+#18 2.264  Downloaded hf-xet
+#18 2.330  Downloaded uvloop
+#18 2.733  Downloaded sympy
+#18 2.858  Downloaded grpcio
+#18 2.935  Downloaded kubernetes
+#18 3.220  Downloaded scikit-learn
+#18 3.693  Downloaded transformers
+#18 4.018  Downloaded numpy
+#18 4.212  Downloaded chromadb
+#18 4.413  Downloaded onnxruntime
+#18 4.645  Downloaded scipy
+#18 10.30  Downloaded torch
+#18 10.30 Prepared 108 packages in 10.08s
+#18 ...
+
+#17 [ingest stage-0 5/6] RUN uv sync --no-dev --no-install-project
+#17 10.56  Downloaded torch
+#17 10.56 Prepared 108 packages in 10.34s
+#17 14.55 Installed 108 packages in 3.99s
+#17 19.91 Bytecode compiled 15133 files in 5.35s
+#17 19.92  + aiohappyeyeballs==2.7.1
+#17 19.92  + aiohttp==3.14.5
+#17 19.92  + aiohttp-retry==2.9.1
+#17 19.92  + aiosignal==1.4.0
+#17 19.92  + annotated-doc==0.0.5
+#17 19.92  + annotated-types==0.8.0
+#17 19.92  + anyio==4.15.1
+#17 19.92  + asgiref==3.12.1
+#17 19.92  + attrs==26.1.0
+#17 19.92  + backoff==2.2.1
+#17 19.92  + bcrypt==5.0.0
+#17 19.92  + build==1.6.1
+#17 19.92  + certifi==2026.7.22
+#17 19.92  + charset-normalizer==3.5.2
+#17 19.92  + chroma-hnswlib==0.7.6
+#17 19.92  + chromadb==1.0.0
+#17 19.92  + click==8.5.0
+#17 19.92  + cloudpickle==3.1.2
+#17 19.92  + distro==1.9.0
+#17 19.92  + durationpy==0.11
+#17 19.92  + fastapi==0.115.9
+#17 19.92  + filelock==4.1.1
+#17 19.92  + flatbuffers==25.12.19
+#17 19.92  + frozenlist==1.8.0
+#17 19.92  + fsspec==2026.9.0
+#17 19.92  + googleapis-common-protos==1.75.5
+#17 19.92  + grpcio==1.84.0
+#17 19.92  + h11==0.16.0
+#17 19.92  + hf-xet==1.7.0
+#17 19.92  + httpcore==1.0.9
+#17 19.92  + httptools==0.9.0
+#17 19.92  + httpx==0.28.1
+#17 19.92  + huggingface-hub==1.33.0
+#17 19.92  + idna==3.20
+#17 19.92  + importlib-resources==7.1.0
+#17 19.92  + jinja2==3.1.6
+#17 19.92  + joblib==1.6.0
+#17 19.92  + jsonschema==4.26.0
+#17 19.92  + jsonschema-specifications==2025.9.1
+#17 19.92  + kubernetes==37.0.1
+#17 19.92  + markdown-it-py==4.2.0
+#17 19.92  + markupsafe==3.0.4
+#17 19.92  + mdurl==0.1.2
+#17 19.92  + mmh3==5.3.1
+#17 19.92  + mpmath==1.3.0
+#17 19.92  + multidict==7.1.0
+#17 19.92  + narwhals==2.27.1
+#17 19.92  + networkx==3.7
+#17 19.92  + numpy==2.5.4
+#17 19.92  + oauthlib==4.0.0
+#17 19.92  + onnxruntime==1.31.0
+#17 19.92  + opentelemetry-api==1.45.1
+#17 19.92  + opentelemetry-exporter-otlp-common==0.66b1
+#17 19.92  + opentelemetry-exporter-otlp-proto-common==1.45.1
+#17 19.92  + opentelemetry-exporter-otlp-proto-grpc==1.45.1
+#17 19.92  + opentelemetry-instrumentation==0.66b1
+#17 19.92  + opentelemetry-instrumentation-asgi==0.66b1
+#17 19.92  + opentelemetry-instrumentation-fastapi==0.66b1
+#17 19.92  + opentelemetry-proto==1.45.1
+#17 19.92  + opentelemetry-sdk==1.45.1
+#17 19.92  + opentelemetry-semantic-conventions==0.66b1
+#17 19.92  + opentelemetry-util-http==0.66b1
+#17 19.92  + orjson==3.13.0
+#17 19.92  + overrides==7.7.0
+#17 19.92  + packaging==26.3
+#17 19.92  + posthog==7.68.0
+#17 19.92  + propcache==0.5.4
+#17 19.92  + protobuf==7.36.2
+#17 19.92  + pydantic==2.14.1
+#17 19.92  + pydantic-core==2.50.1
+#17 19.92  + pygments==2.21.0
+#17 19.92  + pypika==0.51.1
+#17 19.92  + pyproject-hooks==1.3.3
+#17 19.92  + python-dateutil==2.9.0.post0
+#17 19.92  + python-dotenv==1.2.4
+#17 19.92  + pyyaml==6.0.3
+#17 19.92  + referencing==0.37.0
+#17 19.92  + regex==2026.9.29
+#17 19.92  + requests==2.34.2
+#17 19.92  + requests-oauthlib==2.0.0
+#17 19.92  + rich==15.0.0
+#17 19.92  + rpds-py==2026.9.1
+#17 19.92  + safetensors==0.8.0
+#17 19.92  + scikit-learn==1.9.1
+#17 19.92  + scipy==1.18.1
+#17 19.92  + sentence-transformers==6.1.0
+#17 19.92  + setuptools==84.0.0
+#17 19.92  + shellingham==1.5.4
+#17 19.92  + six==1.17.0
+#17 19.92  + starlette==0.45.3
+#17 19.92  + sympy==1.14.0
+#17 19.92  + tenacity==9.2.1
+#17 19.92  + threadpoolctl==3.7.0
+#17 19.92  + tokenizers==0.23.3
+#17 19.92  + torch==2.14.1+cpu
+#17 19.92  + tqdm==4.70.1
+#17 19.92  + transformers==5.19.0
+#17 19.92  + typer==0.27.3
+#17 19.92  + typing-extensions==4.16.0
+#17 19.92  + typing-inspection==0.4.4
+#17 19.92  + urllib3==2.8.0
+#17 19.92  + uvicorn==0.54.0
+#17 19.92  + uvloop==0.23.0
+#17 19.92  + watchfiles==1.3.0
+#17 19.92  + websocket-client==1.9.2
+#17 19.92  + websockets==17.2
+#17 19.92  + wrapt==2.5.0
+#17 19.92  + yarl==1.25.1
+#17 ...
+
+#18 [retrieve stage-0 5/6] RUN uv sync --no-dev --no-install-project
+#18 14.42 Installed 108 packages in 4.11s
+#18 20.11 Bytecode compiled 15133 files in 5.68s
+#18 20.11  + aiohappyeyeballs==2.7.1
+#18 20.11  + aiohttp==3.14.5
+#18 20.11  + aiohttp-retry==2.9.1
+#18 20.11  + aiosignal==1.4.0
+#18 20.11  + annotated-doc==0.0.5
+#18 20.11  + annotated-types==0.8.0
+#18 20.11  + anyio==4.15.1
+#18 20.11  + asgiref==3.12.1
+#18 20.11  + attrs==26.1.0
+#18 20.11  + backoff==2.2.1
+#18 20.11  + bcrypt==5.0.0
+#18 20.11  + build==1.6.1
+#18 20.11  + certifi==2026.7.22
+#18 20.11  + charset-normalizer==3.5.2
+#18 20.11  + chroma-hnswlib==0.7.6
+#18 20.11  + chromadb==1.0.0
+#18 20.11  + click==8.5.0
+#18 20.11  + cloudpickle==3.1.2
+#18 20.11  + distro==1.9.0
+#18 20.11  + durationpy==0.11
+#18 20.11  + fastapi==0.115.9
+#18 20.11  + filelock==4.1.1
+#18 20.11  + flatbuffers==25.12.19
+#18 20.11  + frozenlist==1.8.0
+#18 20.11  + fsspec==2026.9.0
+#18 20.11  + googleapis-common-protos==1.75.5
+#18 20.11  + grpcio==1.84.0
+#18 20.11  + h11==0.16.0
+#18 20.11  + hf-xet==1.7.0
+#18 20.11  + httpcore==1.0.9
+#18 20.11  + httptools==0.9.0
+#18 20.11  + httpx==0.28.1
+#18 20.11  + huggingface-hub==1.33.0
+#18 20.11  + idna==3.20
+#18 20.11  + importlib-resources==7.1.0
+#18 20.11  + jinja2==3.1.6
+#18 20.11  + joblib==1.6.0
+#18 20.11  + jsonschema==4.26.0
+#18 20.11  + jsonschema-specifications==2025.9.1
+#18 20.11  + kubernetes==37.0.1
+#18 20.11  + markdown-it-py==4.2.0
+#18 20.11  + markupsafe==3.0.4
+#18 20.11  + mdurl==0.1.2
+#18 20.11  + mmh3==5.3.1
+#18 20.11  + mpmath==1.3.0
+#18 20.11  + multidict==7.1.0
+#18 20.11  + narwhals==2.27.1
+#18 20.11  + networkx==3.7
+#18 20.11  + numpy==2.5.4
+#18 20.11  + oauthlib==4.0.0
+#18 20.11  + onnxruntime==1.31.0
+#18 20.11  + opentelemetry-api==1.45.1
+#18 20.11  + opentelemetry-exporter-otlp-common==0.66b1
+#18 20.11  + opentelemetry-exporter-otlp-proto-common==1.45.1
+#18 20.11  + opentelemetry-exporter-otlp-proto-grpc==1.45.1
+#18 20.11  + opentelemetry-instrumentation==0.66b1
+#18 20.11  + opentelemetry-instrumentation-asgi==0.66b1
+#18 20.11  + opentelemetry-instrumentation-fastapi==0.66b1
+#18 20.11  + opentelemetry-proto==1.45.1
+#18 20.11  + opentelemetry-sdk==1.45.1
+#18 20.11  + opentelemetry-semantic-conventions==0.66b1
+#18 20.11  + opentelemetry-util-http==0.66b1
+#18 20.11  + orjson==3.13.0
+#18 20.11  + overrides==7.7.0
+#18 20.11  + packaging==26.3
+#18 20.11  + posthog==7.68.0
+#18 20.11  + propcache==0.5.4
+#18 20.11  + protobuf==7.36.2
+#18 20.11  + pydantic==2.14.1
+#18 20.11  + pydantic-core==2.50.1
+#18 20.11  + pygments==2.21.0
+#18 20.11  + pypika==0.51.1
+#18 20.11  + pyproject-hooks==1.3.3
+#18 20.11  + python-dateutil==2.9.0.post0
+#18 20.11  + python-dotenv==1.2.4
+#18 20.11  + pyyaml==6.0.3
+#18 20.11  + referencing==0.37.0
+#18 20.11  + regex==2026.9.29
+#18 20.11  + requests==2.34.2
+#18 20.11  + requests-oauthlib==2.0.0
+#18 20.11  + rich==15.0.0
+#18 20.11  + rpds-py==2026.9.1
+#18 20.11  + safetensors==0.8.0
+#18 20.11  + scikit-learn==1.9.1
+#18 20.11  + scipy==1.18.1
+#18 20.11  + sentence-transformers==6.1.0
+#18 20.11  + setuptools==84.0.0
+#18 20.11  + shellingham==1.5.4
+#18 20.11  + six==1.17.0
+#18 20.11  + starlette==0.45.3
+#18 20.11  + sympy==1.14.0
+#18 20.11  + tenacity==9.2.1
+#18 20.11  + threadpoolctl==3.7.0
+#18 20.11  + tokenizers==0.23.3
+#18 20.11  + torch==2.14.1+cpu
+#18 20.11  + tqdm==4.70.1
+#18 20.11  + transformers==5.19.0
+#18 20.11  + typer==0.27.3
+#18 20.11  + typing-extensions==4.16.0
+#18 20.11  + typing-inspection==0.4.4
+#18 20.11  + urllib3==2.8.0
+#18 20.11  + uvicorn==0.54.0
+#18 20.11  + uvloop==0.23.0
+#18 20.11  + watchfiles==1.3.0
+#18 20.11  + websocket-client==1.9.2
+#18 20.11  + websockets==17.2
+#18 20.11  + wrapt==2.5.0
+#18 20.11  + yarl==1.25.1
+#18 ...
+
+#17 [ingest stage-0 5/6] RUN uv sync --no-dev --no-install-project
+#17 DONE 20.5s
+
+#18 [retrieve stage-0 5/6] RUN uv sync --no-dev --no-install-project
+#18 DONE 20.5s
+
+#19 [ingest stage-0 6/6] COPY *.py ./
+#19 DONE 0.0s
+
+#20 [retrieve stage-0 6/6] COPY *.py ./
+#20 DONE 0.0s
+
+#21 [retrieve] exporting to image
+#21 exporting layers
+#21 exporting layers 8.5s done
+#21 writing image sha256:d98e0dcfbae323bd649a95fd92368c8b43f84d39a389a1ff3d69a4e70e575c2e
+#21 writing image sha256:d98e0dcfbae323bd649a95fd92368c8b43f84d39a389a1ff3d69a4e70e575c2e done
+#21 naming to docker.io/library/ac215_project-retrieve 0.0s done
+#21 DONE 8.5s
+
+#22 [retrieve] resolving provenance for metadata file
+#22 DONE 0.0s
+
+#23 [ingest] exporting to image
+#23 exporting layers 9.0s done
+#23 writing image sha256:f7c6c83a9f84a5c8c355adf82c1b5f5d87ae7ee33089f386cd1d0e5b0d3d6581 done
+#23 naming to docker.io/library/ac215_project-ingest done
+#23 DONE 9.1s
+
+#24 [ingest] resolving provenance for metadata file
+#24 DONE 0.0s
+ Image ac215_project-retrieve Built 
+ Image ac215_project-ingest Built 
+docker compose run --rm retrieve
+ Image chromadb/chroma:1.0.0 Pulling 
+ b9b6fa7ffa3a Pulling fs layer 0B
+ 7b985856f1ed Pulling fs layer 0B
+ b9d4cae48422 Pulling fs layer 0B
+ e315150ea66a Pulling fs layer 0B
+ e315150ea66a Waiting 0B
+ b9d4cae48422 Downloading 134B
+ b9d4cae48422 Verifying Checksum 0B
+ b9d4cae48422 Download complete 0B
+ 7b985856f1ed Downloading 3.508kB
+ 7b985856f1ed Downloading 60.94kB
+ 7b985856f1ed Verifying Checksum 0B
+ 7b985856f1ed Download complete 0B
+ b9b6fa7ffa3a Downloading 282.1kB
+ b9b6fa7ffa3a Downloading 4.256MB
+ b9b6fa7ffa3a Downloading 5.385MB
+ e315150ea66a Downloading 536.5kB
+ b9b6fa7ffa3a Downloading 17.8MB
+ b9b6fa7ffa3a Verifying Checksum 0B
+ b9b6fa7ffa3a Download complete 0B
+ e315150ea66a Downloading 4.264MB
+ b9b6fa7ffa3a Extracting 294.9kB
+ e315150ea66a Downloading 16.52MB
+ b9b6fa7ffa3a Extracting 7.078MB
+ e315150ea66a Downloading 29.31MB
+ b9b6fa7ffa3a Extracting 10.91MB
+ b9b6fa7ffa3a Extracting 19.46MB
+ e315150ea66a Downloading 33.55MB
+ b9b6fa7ffa3a Extracting 23.3MB
+ e315150ea66a Downloading 45.24MB
+ b9b6fa7ffa3a Extracting 26.54MB
+ e315150ea66a Downloading 59.09MB
+ b9b6fa7ffa3a Extracting 27.13MB
+ e315150ea66a Downloading 66.56MB
+ b9b6fa7ffa3a Extracting 28.02MB
+ b9b6fa7ffa3a Extracting 28.04MB
+ b9b6fa7ffa3a Pull complete 0B
+ 7b985856f1ed Extracting 32.77kB
+ 7b985856f1ed Extracting 60.94kB
+ e315150ea66a Downloading 67.62MB
+ 7b985856f1ed Pull complete 0B
+ b9d4cae48422 Extracting 134B
+ b9d4cae48422 Extracting 134B
+ b9d4cae48422 Pull complete 0B
+ e315150ea66a Downloading 82.01MB
+ e315150ea66a Downloading 96.88MB
+ e315150ea66a Downloading 101.1MB
+ e315150ea66a Verifying Checksum 0B
+ e315150ea66a Download complete 0B
+ e315150ea66a Extracting 557.1kB
+ e315150ea66a Extracting 12.81MB
+ e315150ea66a Extracting 25.62MB
+ e315150ea66a Extracting 38.44MB
+ e315150ea66a Extracting 51.25MB
+ e315150ea66a Extracting 64.06MB
+ e315150ea66a Extracting 76.87MB
+ e315150ea66a Extracting 84.12MB
+ e315150ea66a Extracting 89.13MB
+ e315150ea66a Extracting 93.59MB
+ e315150ea66a Extracting 98.04MB
+ e315150ea66a Extracting 102.5MB
+ e315150ea66a Extracting 106.4MB
+ e315150ea66a Extracting 108.4MB
+ e315150ea66a Pull complete 0B
+ Image chromadb/chroma:1.0.0 Pulled 
+ Network ac215_project_default Creating 
+ Network ac215_project_default Created 
+ Volume ac215_project_chroma_data Creating 
+ Volume ac215_project_chroma_data Created 
+ Volume ac215_project_hf_cache Creating 
+ Volume ac215_project_hf_cache Created 
+ Container ac215_project-chroma-1 Creating 
+ Container ac215_project-chroma-1 Created 
+ Container ac215_project-ingest-1 Creating 
+ Container ac215_project-ingest-1 Created 
+ Container ac215_project-chroma-1 Starting 
+ Container ac215_project-chroma-1 Started 
+ Container ac215_project-ingest-1 Starting 
+ Container ac215_project-ingest-1 Started 
+ Container ac215_project-ingest-1 Waiting 
+ Container ac215_project-ingest-1 Exited 
+ Container ac215_project-retrieve-run-5984c8e6480b Creating 
+ Container ac215_project-retrieve-run-5984c8e6480b Created 
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights: 100%|██████████| 310/310 [00:00<00:00, 9548.54it/s]
+Failed to send telemetry event ClientStartEvent: capture() takes 1 positional argument but 3 were given
+# Retrieval example
+
+- **Query:** `LLM-as-judge reliability`
+- **Embedding model:** `Qwen/Qwen3-Embedding-0.6B`  |  **top-k:** 5
+- **knn window:** 30 days before 2026-10-01T00:00:00+00:00
+
+## Retrieved context
+
+| rank | similarity | author | date | y | text |
+|---|---|---|---|---|---|
+| 1 | 0.833 | sample_researcher_a | 2026-09-12 | +0.57 | We measured LLM-as-judge reliability: judges disagreed with humans on 3 of 8 tasks. Chart below. (week 12 not… |
+| 2 | 0.832 | sample_researcher_d | 2026-08-29 | +1.33 | We measured LLM-as-judge reliability: judges disagreed with humans on 3 of 8 tasks. Chart below. (week 6 note… |
+| 3 | 0.786 | sample_researcher_c | 2026-09-12 | +0.69 | 5 lessons from our latest work on LLM-as-judge reliability (thread). (week 12 notes from lab C) |
+| 4 | 0.784 | sample_researcher_b | 2026-08-28 | +1.09 | 5 lessons from our latest work on LLM-as-judge reliability (thread). (week 6 notes from lab B) |
+| 5 | 0.781 | sample_researcher_d | 2026-09-12 | -0.11 | Hot take: most people misunderstand LLM-as-judge reliability. Stop treating it as solved. (week 12 notes from… |
+
+## knn(x) feature
+
+Similarity-weighted mean y of similar recent posts: **+0.379 (from 20 similar posts)**
+
+[retrieve] wrote /outputs/retrieval_example.md
+exit 0
+end 2026-10-19T17:22:52Z

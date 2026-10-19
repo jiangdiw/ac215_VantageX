@@ -1,0 +1,3 @@
+NAME                     IMAGE                   COMMAND                  SERVICE   CREATED              STATUS                      PORTS
+ac215_project-chroma-1   chromadb/chroma:1.0.0   "dumb-init -- chroma…"   chroma    About a minute ago   Up About a minute           0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+ac215_project-ingest-1   ac215_project-ingest    "python ingest.py"       ingest    About a minute ago   Exited (0) 33 seconds ago   

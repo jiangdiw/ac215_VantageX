@@ -1,0 +1,19 @@
+{
+  "data_path": "/data/sample/sample_posts.jsonl",
+  "data_version": "sample-v0",
+  "data_sha256": "d10f39f9cd71fd00ff56d8455dbf50ce12af366b9481bd639661f6e8cc1440f0",
+  "embed_model": "Qwen/Qwen3-Embedding-0.6B",
+  "collection": "peer_posts__qwen_qwen3_embedding_0_6b",
+  "cleaning": {
+    "input": 60,
+    "retweet": 1,
+    "reply": 1,
+    "non_english": 1,
+    "empty": 0,
+    "duplicate": 1,
+    "kept": 56
+  },
+  "chunks": 56,
+  "posts_with_label": 44,
+  "collection_count": 56
+}
