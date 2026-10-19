@@ -10,11 +10,7 @@ Containerized pipeline: raw X posts → clean → engagement label → chunk →
 
 Editable source: [`architecture.svg`](architecture.svg).
 
-How to read it:
-
-- **Green** boxes are scaffolded in this repo (ingest, ChromaDB, retrieve).
-- **Yellow** boxes are still to do for MS2 (Apify crawl, GCS + DVC, frontend, backend with demo mode).
-- **Grey dashed** boxes come in later milestones (ranker training, validation gate, scoring API, personal materials).
+How to read it: the diagram was drawn early in MS2. Its green and yellow boxes (ingest, ChromaDB, retrieve, crawl, GCS + DVC, frontend, backend with demo mode) are all built now; see [Status](#status) below. Grey dashed boxes come in later milestones. Personal materials were moved forward and are built too (`src/api`).
 
 What this repo runs today:
 
@@ -66,6 +62,9 @@ make test
 | `src/retrieve/`               | Dockerfile, `pyproject.toml`, `embedder.py` (copy; `make sync-embedder`), `knn.py`, `retrieve.py` |
 | `data/`                       | sample data, `DATA_VERSION.md` (which data version each container uses)                                   |
 | `docs/ms2/`                   | this page and the architecture diagram (`architecture.png`, `architecture.svg`)                        |
+| `docs/ms2/evidence/`          | logs and output artifacts from one end-to-end run (`make run`)                                             |
+| `docs/ms2/screenshots/`       | screenshots of the running instances (cloud and local)                                                     |
+| `src/crawl/`                  | Dockerfile, `pyproject.toml`, Apify runner, `post.v1` schema, snapshot crawl CLI                           |
 | `scripts/make_sample_data.py` | regenerates the synthetic sample                                                                           |
 | `tests/`                      | unit tests for cleaning, labeling, chunking, embedder, knn                                                 |
 
@@ -75,6 +74,30 @@ make test
 
 Label: `y = log(1+E) − median over the author's previous 30 days of log(1+E)`, `E = likes + reposts + replies + quotes`; left out when the author has fewer than 3 earlier posts.
 
-## Still to do for MS2
+## Crawl container
 
-DVC for real crawl snapshots, Apify crawl container, app skeleton (UI + backend), demo mode with cached drafts, screenshots/logs, slides.
+Not part of `make run`, because it needs an Apify token and costs money:
+
+```bash
+docker compose run --rm crawl backfill --accounts /data/accounts/<list>.txt \
+  --since YYYY-MM-DD --until YYYY-MM-DD --snapshot <name>
+```
+
+Per the staff guidance of October 19, no further X collection is planned. The next data source is Bluesky, through a new adapter in `src/crawl/adapters/`.
+
+## Evidence
+
+- End-to-end run (logs + sample input → output artifacts): [`evidence/`](evidence/README.md)
+- Screenshots of running instances: [`screenshots/`](screenshots/README.md)
+
+## Status
+
+| MS2 item | Status |
+|---|---|
+| Containerized pipeline (crawl, ingest, retrieve, Chroma), one command `make run` | Done |
+| `pyproject.toml` + `uv.lock` per Python container | Done |
+| Data versioning (DVC + GCS, `data/DATA_VERSION.md`) | Done |
+| RAG: chunking, embedding, vector DB, retrieval example | Done |
+| App skeleton (Next.js on Cloud Run, ML API on VM `vantagex-ml`) | Done; see [`../infrastructure.md`](../infrastructure.md) |
+| Logs and sample input → output | Done ([`evidence/`](evidence/README.md)) |
+| Screenshots of running instances | See [`screenshots/`](screenshots/README.md) |
