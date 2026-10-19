@@ -23,4 +23,13 @@ The same pipeline as `make run`, run one step at a time. Logs and outputs from t
 | 8 | [`08_local_retrieve.png`](08_local_retrieve.png) | Retrieval: query → top-5 similar posts (similarity 0.78–0.83) → knn(x) = +0.379 | `docker compose run --rm --no-deps retrieve` |
 | 9 | [`09_local_retrieval_output.png`](09_local_retrieval_output.png) | The output artifact | `cat outputs/retrieval_example.md` |
 
+## Web app skeleton
+
+The Next.js app on Cloud Run, signed in as a team member.
+
+| # | Screenshot | What it shows |
+|---|---|---|
+| 10 | [`10_app_overview.png`](10_app_overview.png) | Overview page: workspace counters (sources, ideas checked, drafts written, idea resonance) read from Cloud SQL, and the onboarding checklist. Cropped to leave out the format chart, which is computed from the X pilot snapshot |
+| 11 | [`11_app_ideas.png`](11_app_ideas.png) | Ideas and drafts page: the five-step flow (sources → idea → similar posts → drafts → publish), the idea input with "Find similar posts" and "Draft 3 posts", and the side panels (resonance estimate, recent drafts, peer index) |
+
 The `HF_TOKEN` warning and the ChromaDB telemetry message in steps 6 and 8 are harmless. The model loads from the local cache, and the telemetry failure comes from a posthog version mismatch that only affects anonymous usage statistics.

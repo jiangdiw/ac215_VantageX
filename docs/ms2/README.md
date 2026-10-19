@@ -4,6 +4,26 @@ Part of [VantageX](../../README.md). Commands run from the repo root; paths belo
 
 Containerized pipeline: raw X posts → clean → engagement label → chunk → embed → ChromaDB, then a retrieval example (query → similar posts + knn feature).
 
+## MS2 deliverables
+
+| Deliverable | Where |
+|---|---|
+| **1. Virtual environment setup** | |
+| Screenshot of running instances | [`screenshots/`](screenshots/README.md): VM, VM containers, Cloud Run (01–03); local run (04–09) |
+| **2. End-to-end containerized pipeline** | |
+| Dockerfiles + build instructions | `src/{ingest,retrieve,crawl,api,frontend}/Dockerfile`; [Run](#run-one-command) below |
+| `pyproject.toml` (uv) per container | `src/{ingest,retrieve,crawl,api}/pyproject.toml` + `uv.lock` |
+| Scripts / `docker-compose.yml` | [`docker-compose.yml`](../../docker-compose.yml), [`Makefile`](../../Makefile) |
+| Pipeline docs and exact run instructions | This page: [Run](#run-one-command), [Tests](#tests-no-docker-needed), [Crawl container](#crawl-container) |
+| End-to-end evidence (logs + input → output) | [`evidence/`](evidence/README.md) |
+| **3. Teams using LLMs** | |
+| RAG pipeline: chunking, vectorization, DB | `src/ingest/pipeline.py` (chunk), `src/ingest/embedder.py` (embed), `src/ingest/ingest.py` (Chroma) |
+| Pipeline design and usage | [Architecture](#architecture) below; RAG design in [`../infrastructure.md`](../infrastructure.md) |
+| Logs with sample data | [`evidence/make_run.log`](evidence/make_run.log), [`evidence/ingest.log`](evidence/ingest.log) |
+| End-to-end retrieval example | [`evidence/retrieval_example_sample.md`](evidence/retrieval_example_sample.md); screenshots [08](screenshots/08_local_retrieve.png)–[09](screenshots/09_local_retrieval_output.png) |
+| **5. Application mock-up** | |
+| Mock-up + working app skeleton | `src/frontend/` (live on Cloud Run); screenshots [10](screenshots/10_app_overview.png) and [11](screenshots/11_app_ideas.png) |
+
 ## Architecture
 
 ![VantageX tech structure](architecture.png)
