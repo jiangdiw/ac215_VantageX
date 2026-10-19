@@ -100,4 +100,4 @@ Per the staff guidance of October 19, no further X collection is planned. The ne
 | RAG: chunking, embedding, vector DB, retrieval example | Done |
 | App skeleton (Next.js on Cloud Run, ML API on VM `vantagex-ml`) | Done; see [`../infrastructure.md`](../infrastructure.md) |
 | Logs and sample input → output | Done ([`evidence/`](evidence/README.md)) |
-| Screenshots of running instances | See [`screenshots/`](screenshots/README.md) |
+| Screenshots of running instances (cloud + local, step by step) | Done ([`screenshots/`](screenshots/README.md)) |
