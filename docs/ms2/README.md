@@ -30,7 +30,7 @@ Containerized pipeline: raw X posts → clean → engagement label → chunk →
 
 Editable source: [`architecture.svg`](architecture.svg).
 
-How to read it: the diagram was drawn early in MS2. Its green and yellow boxes (ingest, ChromaDB, retrieve, crawl, GCS + DVC, frontend, backend with demo mode) are all built now; see [Status](#status) below. Grey dashed boxes come in later milestones. Personal materials were moved forward and are built too (`src/api`).
+How to read it: the diagram was drawn early in MS2. Its green and yellow boxes (ingest, ChromaDB, retrieve, crawl, GCS + DVC, frontend, backend with demo mode) are all built now. Grey dashed boxes come in later milestones. Personal materials were moved forward and are built too (`src/api`).
 
 What this repo runs today:
 
@@ -109,15 +109,3 @@ Per the staff guidance of October 19, no further X collection is planned. The ne
 
 - End-to-end run (logs + sample input → output artifacts): [`evidence/`](evidence/README.md)
 - Screenshots of running instances: [`screenshots/`](screenshots/README.md)
-
-## Status
-
-| MS2 item | Status |
-|---|---|
-| Containerized pipeline (crawl, ingest, retrieve, Chroma), one command `make run` | Done |
-| `pyproject.toml` + `uv.lock` per Python container | Done |
-| Data versioning (DVC + GCS, `data/DATA_VERSION.md`) | Done |
-| RAG: chunking, embedding, vector DB, retrieval example | Done |
-| App skeleton (Next.js on Cloud Run, ML API on VM `vantagex-ml`) | Done; see [`../infrastructure.md`](../infrastructure.md) |
-| Logs and sample input → output | Done ([`evidence/`](evidence/README.md)) |
-| Screenshots of running instances (cloud + local, step by step) | Done ([`screenshots/`](screenshots/README.md)) |
