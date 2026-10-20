@@ -6,6 +6,14 @@ import { readSession } from "@/lib/dal";
 import { DraftRequest } from "@/lib/drafts-contract";
 import { generateDrafts } from "@/lib/drafts";
 import { BackendError } from "@/lib/retrieval";
+import { listDraftRuns } from "@/lib/runs";
+
+/** GET /api/drafts -> the signed-in user's recent draft runs (history). */
+export async function GET() {
+  const user = await readSession();
+  if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  return NextResponse.json({ runs: await listDraftRuns(user.userId) });
+}
 
 /**
  * POST /api/drafts  {idea, n?, context_k?, material_ids?} -> DraftResponse (+ run_id).

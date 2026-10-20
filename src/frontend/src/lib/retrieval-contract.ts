@@ -10,6 +10,27 @@ export const RetrieveRequest = z.object({
 });
 export type RetrieveRequest = z.infer<typeof RetrieveRequest>;
 
+export const PostMedia = z.object({
+  type: z.enum(["photo", "video", "gif"]),
+  /** Image to show: the photo itself, or the video / GIF preview. Playback stays on X. */
+  url: z.string(),
+  width: z.number().int().nullable().default(null),
+  height: z.number().int().nullable().default(null),
+  duration_ms: z.number().int().nullable().default(null),
+});
+export type PostMedia = z.infer<typeof PostMedia>;
+
+export const QuotedPost = z.object({
+  post_id: z.string(),
+  author: z.string().nullable(),
+  author_name: z.string().nullable().default(null),
+  created_at: z.string().nullable().default(null),
+  text: z.string(),
+  url: z.string().nullable().default(null),
+  media: z.array(PostMedia).default([]),
+});
+export type QuotedPost = z.infer<typeof QuotedPost>;
+
 export const RetrievedPost = z.object({
   post_id: z.string(),
   author: z.string(),
@@ -24,6 +45,10 @@ export const RetrievedPost = z.object({
   replies: z.number().int(),
   quotes: z.number().int(),
   url: z.string().nullable(),
+  /** The post's own photos / videos (from the canonical snapshot); empty for older backends. */
+  media: z.array(PostMedia).default([]),
+  /** The post it quotes, if any. */
+  quoted: QuotedPost.nullable().default(null),
 });
 export type RetrievedPost = z.infer<typeof RetrievedPost>;
 

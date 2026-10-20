@@ -1,6 +1,6 @@
 /**
- * Shared UI primitives. Styling follows docs/ui_spec.md: surfaces + hairline borders,
- * white primary actions, muted secondary text, no decorative color.
+ * Shared UI primitives. Styling follows docs/ui_spec.md: layered dark surfaces with translucent
+ * hairlines, white primary actions, spectral hairline for AI actions, muted secondary text.
  */
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
@@ -9,23 +9,26 @@ export function cx(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(" ");
 }
 
-type Variant = "primary" | "secondary" | "ghost";
-type Size = "sm" | "md";
+type Variant = "primary" | "secondary" | "ghost" | "ai" | "danger";
+type Size = "sm" | "md" | "lg";
 
 const VARIANTS: Record<Variant, string> = {
   primary: "bg-primary text-primary-fg hover:bg-white/85",
   secondary: "border border-line bg-surface-2 text-fg hover:border-line-strong hover:bg-surface-3",
   ghost: "text-muted hover:bg-surface-2 hover:text-fg",
+  ai: "vx-ai text-fg",
+  danger: "text-danger hover:bg-danger/10",
 };
 const SIZES: Record<Size, string> = {
   sm: "h-8 px-3 text-[13px]",
   md: "h-10 px-4 text-sm",
+  lg: "h-11 px-5 text-sm",
 };
 
 export function buttonClass(variant: Variant = "secondary", size: Size = "md", className?: string) {
   return cx(
-    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium transition-colors",
-    "disabled:cursor-not-allowed disabled:opacity-50",
+    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium transition-[background,border-color,box-shadow,color]",
+    "disabled:cursor-not-allowed disabled:opacity-45",
     VARIANTS[variant],
     SIZES[size],
     className,
@@ -51,14 +54,23 @@ export function ButtonLink({
 }
 
 export function Card({ className, ...props }: ComponentProps<"section">) {
-  return <section className={cx("rounded-card border border-line bg-surface", className)} {...props} />;
+  return <section className={cx("rounded-card border border-line bg-surface shadow-card", className)} {...props} />;
 }
 
-export function Badge({ children, className }: { children: ReactNode; className?: string }) {
+type Tone = "neutral" | "accent" | "success" | "warning";
+const TONES: Record<Tone, string> = {
+  neutral: "border-line bg-surface-2 text-muted",
+  accent: "border-accent/25 bg-accent/10 text-accent",
+  success: "border-success/25 bg-success/10 text-success",
+  warning: "border-warning/25 bg-warning/10 text-warning",
+};
+
+export function Badge({ children, tone = "neutral", className }: { children: ReactNode; tone?: Tone; className?: string }) {
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-muted",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4",
+        TONES[tone],
         className,
       )}
     >
@@ -82,7 +94,7 @@ export function Label({ className, ...props }: ComponentProps<"label">) {
 
 const FIELD =
   "w-full rounded-control border border-line bg-surface-2 px-3 text-sm text-fg placeholder:text-subtle " +
-  "focus:border-line-strong focus:outline-none disabled:opacity-60";
+  "transition-colors focus:border-accent/50 focus:outline-none disabled:opacity-60";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cx(FIELD, "h-10", className)} {...props} />;
@@ -99,25 +111,50 @@ export function Select({ className, ...props }: ComponentProps<"select">) {
 export function PageHeader({
   title,
   subtitle,
+  eyebrow,
   badge,
   action,
 }: {
-  title: string;
-  subtitle?: string;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  eyebrow?: string;
   badge?: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
+    <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
+        {eyebrow && <p className="mb-2 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase">{eyebrow}</p>}
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-[28px] font-semibold leading-tight tracking-tight">{title}</h1>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight">{title}</h1>
           {badge}
         </div>
-        {subtitle && <p className="mt-1 text-[15px] text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-1.5 max-w-2xl text-[15px] text-muted">{subtitle}</p>}
       </div>
       {action}
     </header>
+  );
+}
+
+export function SectionHeading({
+  title,
+  description,
+  action,
+  className,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cx("flex flex-wrap items-end justify-between gap-x-4 gap-y-1", className)}>
+      <div className="min-w-0">
+        <h2 className="text-[15px] font-medium">{title}</h2>
+        {description && <p className="mt-0.5 text-[13px] text-subtle">{description}</p>}
+      </div>
+      {action}
+    </div>
   );
 }
 
@@ -130,6 +167,61 @@ export function Metric({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+export function StatTile({
+  label,
+  value,
+  hint,
+  icon,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  hint?: ReactNode;
+  icon?: ReactNode;
+}) {
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between text-[13px] text-muted">
+        <span>{label}</span>
+        {icon && <span className="text-subtle">{icon}</span>}
+      </div>
+      <div className="mt-2 text-[28px] font-semibold leading-none tracking-tight tabular-nums">{value}</div>
+      {hint && <div className="mt-2 text-xs text-subtle">{hint}</div>}
+    </Card>
+  );
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: Array<{ value: T; label: ReactNode }>;
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-control border border-line bg-surface-2 p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cx(
+            "rounded-[8px] px-3 py-1.5 text-[13px] transition-colors",
+            value === o.value ? "bg-surface-3 text-fg shadow-card" : "text-muted hover:text-fg",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function EmptyState({
   icon,
   title,
@@ -138,7 +230,7 @@ export function EmptyState({
 }: {
   icon: ReactNode;
   title: string;
-  body: string;
+  body: ReactNode;
   action?: ReactNode;
 }) {
   return (
@@ -153,7 +245,7 @@ export function EmptyState({
   );
 }
 
-/** The only spectral element in the UI: marks the product and the agent. */
+/** The spectral mark: the product and the agent. */
 export function AgentMark({ size = 24 }: { size?: number }) {
   return (
     <span
@@ -176,4 +268,8 @@ export function Spinner() {
       className="inline-block size-4 animate-spin rounded-full border-2 border-current border-r-transparent"
     />
   );
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <span aria-hidden className={cx("vx-skeleton block rounded-md", className)} />;
 }
