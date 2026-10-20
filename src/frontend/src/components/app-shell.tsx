@@ -1,10 +1,11 @@
+import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import { getCurrentUser } from "@/lib/dal";
 
 import { NavLinks } from "./nav-links";
-import { AgentMark } from "./ui";
+import { AgentMark, ButtonLink } from "./ui";
 
 async function UserMenu() {
   const user = await getCurrentUser();
@@ -39,11 +40,15 @@ function UserMenuSkeleton() {
 export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-bg px-3 py-5 md:flex">
-        <Link href="/overview" className="mb-8 flex items-center gap-2.5 px-2">
-          <AgentMark size={24} />
-          <span className="text-lg font-semibold">VantageX</span>
+      <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-line bg-bg/70 px-3 py-4 backdrop-blur-xl md:flex">
+        <Link href="/overview" className="mb-5 flex items-center gap-2.5 px-2 py-1">
+          <AgentMark size={22} />
+          <span className="text-[17px] font-semibold tracking-tight">VantageX</span>
         </Link>
+        <ButtonLink href="/ideas" variant="ai" className="mb-5 w-full justify-start">
+          <Sparkles className="size-4 text-accent" /> New draft
+        </ButtonLink>
+        <p className="mb-1.5 px-3 text-[11px] font-medium tracking-[0.12em] text-subtle uppercase">Workspace</p>
         <NavLinks />
         <div className="mt-auto border-t border-line pt-3">
           <Suspense fallback={<UserMenuSkeleton />}>
@@ -52,14 +57,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2.5 border-b border-line px-4 py-3 md:hidden">
+        <div className="sticky top-0 z-20 flex items-center gap-2.5 border-b border-line bg-bg/80 px-4 py-3 backdrop-blur-xl md:hidden">
           <AgentMark size={20} />
           <span className="font-semibold">VantageX</span>
           <div className="ml-auto">
             <NavLinks compact />
           </div>
         </div>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1320px] flex-1 px-4 py-6 md:px-10 md:py-10">{children}</main>
       </div>
     </div>
   );

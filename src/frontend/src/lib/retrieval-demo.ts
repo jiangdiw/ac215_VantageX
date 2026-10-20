@@ -6,7 +6,7 @@ import demo from "@/demo/peer-posts.json";
 
 import type { RetrieveRequest, RetrieveResponse, RetrievedPost } from "./retrieval-contract";
 
-type DemoPost = Omit<RetrievedPost, "similarity" | "url">;
+type DemoPost = Omit<RetrievedPost, "similarity" | "url" | "media" | "quoted">;
 
 const STOPWORDS = new Set(
   "the and for with that this from what how are was were you your our their have has had not but its into about over more most".split(" "),
@@ -39,7 +39,13 @@ export function knnFeature(scored: Array<{ similarity: number; y: number | null 
 export function demoRetrieve(req: RetrieveRequest, posts: DemoPost[] = demo.posts as DemoPost[]): RetrieveResponse {
   const q = tokens(req.query);
   const scored = posts
-    .map((p) => ({ ...p, similarity: Number(cosine(q, tokens(p.text)).toFixed(4)), url: null }))
+    .map((p) => ({
+      ...p,
+      similarity: Number(cosine(q, tokens(p.text)).toFixed(4)),
+      url: null,
+      media: [],
+      quoted: null,
+    }))
     .sort((a, b) => b.similarity - a.similarity || a.post_id.localeCompare(b.post_id));
   return {
     mode: "demo",

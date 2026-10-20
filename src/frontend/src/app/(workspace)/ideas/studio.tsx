@@ -1,0 +1,422 @@
+"use client";
+
+import { Check, ChevronRight, History, Search, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { Tooltip } from "@/components/tooltip";
+import { Badge, Button, Card, Select, Skeleton, Spinner, Textarea, cx } from "@/components/ui";
+import type { DraftResponse } from "@/lib/drafts-contract";
+import type { Material, MaterialList } from "@/lib/materials-contract";
+import type { RetrieveResponse, RetrievedPost } from "@/lib/retrieval-contract";
+import type { DraftRunDetail, DraftRunSummary } from "@/lib/runs";
+
+import { DraftResults, quote } from "./drafts";
+import { PostCard } from "./post-card";
+import { SourcesPicker } from "./sources-picker";
+
+const EXAMPLES = ["LLM-as-judge reliability", "retrieval-augmented generation evaluation", "reward hacking in RLHF"];
+const N_DRAFTS = 3;
+
+type Busy = "search" | "draft" | "open" | null;
+type Drafts = { idea: string; res: DraftResponse; savedAt?: string };
+
+async function call<T>(url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(json.error ?? `Request failed (${res.status})`);
+  return json as T;
+}
+
+function ago(iso: string): string {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 60 * 24) return `${Math.round(mins / 60)}h ago`;
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+/** Sources → idea → similar posts → drafts → publish (soon): where the user is in the flow. */
+function FlowStrip({ steps }: { steps: Array<{ label: string; done: boolean; href?: string; soon?: boolean }> }) {
+  const current = steps.findIndex((s) => !s.done && !s.soon);
+  return (
+    <ol className="flex flex-wrap items-center gap-1.5 text-[13px]" aria-label="Progress">
+      {steps.map((s, i) => {
+        const body = (
+          <span
+            className={cx(
+              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1",
+              s.done && "border-success/25 bg-success/5 text-fg",
+              i === current && "border-accent/40 bg-accent/10 text-fg",
+              !s.done && i !== current && "border-line text-subtle",
+            )}
+          >
+            {s.done ? (
+              <Check className="size-3.5 text-success" strokeWidth={2.5} />
+            ) : (
+              <span className="text-[11px] tabular-nums">{i + 1}</span>
+            )}
+            {s.label}
+            {s.soon && <span className="text-[10px] tracking-wide uppercase">· soon</span>}
+          </span>
+        );
+        return (
+          <li key={s.label} className="flex items-center gap-1.5" aria-current={i === current ? "step" : undefined}>
+            {s.href ? <Link href={s.href}>{body}</Link> : body}
+            {i < steps.length - 1 && <ChevronRight className="size-3.5 text-subtle/60" aria-hidden />}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export type StudioLink = { source: string | null; run: string | null; idea: string | null };
+
+export function Studio({ initial }: { initial: StudioLink }) {
+  const [query, setQuery] = useState(initial.idea ?? "");
+  const [k, setK] = useState(5);
+  const [data, setData] = useState<RetrieveResponse | null>(null);
+  const [drafts, setDrafts] = useState<Drafts | null>(null);
+  const [materials, setMaterials] = useState<Material[] | null>(null);
+  const [sources, setSources] = useState<string[]>(initial.source ? [initial.source] : []);
+  const [history, setHistory] = useState<DraftRunSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<Busy>(initial.run ? "open" : null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const text = query.trim();
+
+  const loadHistory = useCallback(() => {
+    call<{ runs: DraftRunSummary[] }>("/api/drafts")
+      .then((r) => setHistory(r.runs))
+      .catch(() => setHistory([]));
+  }, []);
+
+  /** Reopen a stored draft run. State changes only in promise callbacks, so the mount effect may call it. */
+  const restoreRun = useCallback((id: string) => {
+    call<DraftRunDetail>(`/api/drafts/${id}`)
+      // The similar posts are not stored with the run: fetch them again so format references resolve.
+      .then(async (run) => [run, await call<RetrieveResponse>("/api/retrieve", { query: run.idea, k: run.contextK })] as const)
+      .then(([run, similar]) => {
+        setQuery(run.idea);
+        setK(run.contextK);
+        setData(similar);
+        setDrafts({
+          idea: run.idea,
+          savedAt: run.createdAt,
+          res: {
+            mode: run.mode === "demo" ? "demo" : "live",
+            model: run.model,
+            data_version: run.dataVersion ?? "unknown",
+            drafts: run.items,
+            evidence: { posts: [], chunks: [] },
+          },
+        });
+      })
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setBusy(null));
+  }, []);
+
+  function openRun(id: string) {
+    setBusy("open");
+    setError(null);
+    restoreRun(id);
+  }
+
+  useEffect(() => {
+    call<MaterialList>("/api/materials")
+      .then((r) => setMaterials(r.materials))
+      .catch(() => setMaterials([]));
+    loadHistory();
+    if (initial.run) restoreRun(initial.run);
+  }, [loadHistory, restoreRun, initial.run]);
+
+  /** Similar posts (and the resonance estimate) for the current text. Drafts for other text are cleared. */
+  async function search() {
+    setBusy("search");
+    setError(null);
+    try {
+      setData(await call<RetrieveResponse>("/api/retrieve", { query: text, k }));
+      if (drafts && drafts.idea !== text) setDrafts(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** New candidate posts for the current text, plus its similar posts if they are not on screen yet. */
+  async function draft() {
+    setBusy("draft");
+    setError(null);
+    try {
+      const [res, similar] = await Promise.all([
+        call<DraftResponse>("/api/drafts", { idea: text, n: N_DRAFTS, context_k: k, material_ids: sources }),
+        data?.query === text && data.k === k ? Promise.resolve(data) : call<RetrieveResponse>("/api/retrieve", { query: text, k }),
+      ]);
+      setDrafts({ idea: text, res });
+      setData(similar);
+      loadHistory();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const posts = useMemo(() => {
+    const m = new Map<string, RetrievedPost>();
+    for (const p of [...(drafts?.res.evidence.posts ?? []), ...(data?.results ?? [])]) m.set(p.post_id, p);
+    return m;
+  }, [drafts, data]);
+
+  const publishable = materials?.filter((m) => m.permission === "publishable").length ?? 0;
+  const steps = [
+    { label: publishable ? `Sources · ${publishable}` : "Add sources", done: publishable > 0, href: "/library" },
+    { label: "Idea", done: text.length >= 10 },
+    { label: "Similar posts", done: Boolean(data && data.query === text) },
+    { label: "Drafts", done: Boolean(drafts && drafts.idea === text) },
+    { label: "Publish", done: false, soon: true },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <FlowStrip steps={steps} />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-6">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              search();
+            }}
+          >
+            <div className="vx-composer rounded-[20px] border border-line bg-surface shadow-card transition-shadow">
+              <label htmlFor="idea" className="sr-only">
+                Your idea or draft
+              </label>
+              <Textarea
+                id="idea"
+                ref={input}
+                rows={4}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.length >= 10 && busy === null) draft();
+                }}
+                placeholder="What do you want to post about? Describe an idea or paste a rough draft, e.g. We found LLM judges disagree with human raters on 3 of 8 tasks…"
+                className="resize-none border-0 bg-transparent px-5 pt-4 text-[15px] focus:border-0"
+              />
+              <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
+                <span className="text-xs text-subtle">Try</span>
+                {EXAMPLES.map((ex) => (
+                  <button
+                    key={ex}
+                    type="button"
+                    onClick={() => {
+                      setQuery(ex);
+                      input.current?.focus();
+                    }}
+                    className="rounded-full border border-line px-3 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-fg"
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2.5">
+                <SourcesPicker materials={materials} selected={sources} onChange={setSources} />
+                <label htmlFor="k" className="sr-only">
+                  Number of similar posts
+                </label>
+                <div>
+                  <Select
+                    id="k"
+                    value={k}
+                    onChange={(e) => setK(Number(e.target.value))}
+                    className="h-9 border-transparent bg-transparent pr-8 text-[13px] text-muted hover:text-fg"
+                  >
+                    {[3, 5, 10].map((n) => (
+                      <option key={n} value={n}>
+                        Top {n} posts
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="ml-auto flex items-center gap-2">
+                  <Button type="submit" variant="secondary" size="md" disabled={busy !== null || text.length < 3}>
+                    {busy === "search" ? <Spinner /> : <Search className="size-4" />}
+                    Find similar posts
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ai"
+                    disabled={busy !== null || text.length < 10}
+                    title={text.length < 10 ? "Describe the idea in at least a sentence" : "⌘ + Enter"}
+                    onClick={draft}
+                  >
+                    {busy === "draft" ? <Spinner /> : <Sparkles className="size-4 text-accent" />}
+                    Draft {N_DRAFTS} posts
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </form>
+          <dl className="-mt-2 grid gap-3 px-1 text-xs leading-relaxed text-subtle sm:grid-cols-2">
+            <div>
+              <dt className="font-medium text-muted">Find similar posts</dt>
+              <dd>The closest posts from researchers in your niche and how each did. Nothing is written.</dd>
+            </div>
+            <div>
+              <dt className="font-medium text-muted">Draft {N_DRAFTS} posts</dt>
+              <dd>
+                {N_DRAFTS} new candidates from your idea, citing your sources. It treats your text as the idea; it
+                doesn&apos;t edit your draft in place. Similar posts guide the format only.
+              </dd>
+            </div>
+          </dl>
+
+          {error && (
+            <Card role="alert" className="border-danger/40 p-4 text-sm text-danger">
+              {error}
+            </Card>
+          )}
+          {busy === "draft" && (
+            <section className="space-y-3" aria-live="polite">
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <Spinner /> Writing {N_DRAFTS} candidates from your idea{publishable ? " and sources" : ""}… up to a
+                minute.
+              </p>
+              {Array.from({ length: N_DRAFTS }, (_, i) => (
+                <Card key={i} className="space-y-2.5 p-5">
+                  <Skeleton className="h-3.5 w-11/12" />
+                  <Skeleton className="h-3.5 w-9/12" />
+                  <Skeleton className="h-3 w-5/12" />
+                </Card>
+              ))}
+            </section>
+          )}
+          {drafts && busy !== "draft" && (
+            <div className={cx(busy !== null && "opacity-60")}>
+              <DraftResults idea={drafts.idea} res={drafts.res} posts={posts} savedAt={drafts.savedAt} />
+            </div>
+          )}
+          {!data && !drafts && !error && busy === null && (
+            <Card className="p-5 text-sm text-muted">
+              <p className="font-medium text-fg">How it works</p>
+              <ol className="mt-2 space-y-1.5">
+                <li>1. Add papers or notes to your Source library. Drafts may only state facts from them or your idea.</li>
+                <li>2. Describe an idea. Similar posts show what resonated with researchers in your niche.</li>
+                <li>3. Draft posts, compare the candidates, copy the one you like. Every run is kept in your history.</li>
+              </ol>
+            </Card>
+          )}
+          {data && (
+            <section className={cx("space-y-3", busy !== null && "opacity-60")}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 className="text-[15px] font-medium">Similar posts from your niche</h2>
+                <span className="min-w-0 truncate text-sm text-subtle">for {quote(data.query)}</span>
+                <div className="ml-auto">{data.mode === "demo" ? <Badge>Demo data</Badge> : <Badge tone="success">Live index</Badge>}</div>
+              </div>
+              {data.results.length === 0 && <p className="px-1 text-sm text-muted">No similar posts found.</p>}
+              {data.results.map((p, i) => (
+                <PostCard key={p.post_id} post={p} rank={i + 1} />
+              ))}
+            </section>
+          )}
+        </div>
+
+        <aside className="space-y-4">
+          <Card className="overflow-hidden p-5">
+            <h2 className="text-sm font-medium">
+              <Tooltip
+                align="end"
+                content="A weighted average of “× author's usual” over the most similar labeled posts from the last 30 days; closer matches count more. Above 1× means posts like your idea tend to beat their authors' usual. It is a baseline from peers, not a prediction for your account."
+              >
+                Resonance estimate
+              </Tooltip>
+            </h2>
+            {data ? (
+              <>
+                <p className="mt-3 flex items-baseline gap-2">
+                  <span className="text-4xl font-semibold tracking-tight tabular-nums">
+                    {data.knn.value === null ? "—" : `${Math.exp(data.knn.value).toFixed(2)}×`}
+                  </span>
+                  {data.knn.value !== null && (
+                    <Badge tone={data.knn.value > 0 ? "success" : "neutral"}>
+                      {data.knn.value > 0 ? "above usual" : "below usual"}
+                    </Badge>
+                  )}
+                </p>
+                <p className="mt-2 text-sm text-muted">
+                  {data.knn.value === null
+                    ? "Not enough labeled similar posts yet."
+                    : `How ${data.knn.n_used} similar recent posts did vs their authors' usual.`}
+                </p>
+                <p className="mt-2 truncate text-xs text-subtle">For {quote(data.query, 40)}</p>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-muted">Find similar posts to see how posts like your idea performed.</p>
+            )}
+            <p className="mt-4 border-t border-line pt-3 text-xs text-subtle">
+              Ranker scores per draft arrive in MS3.
+            </p>
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-medium">
+                <History className="size-4 text-subtle" /> Recent drafts
+              </h2>
+              {history && history.length > 0 && <span className="text-xs text-subtle">{history.length}</span>}
+            </div>
+            {!history ? (
+              <div className="mt-3 space-y-2">
+                <Skeleton className="h-9" />
+                <Skeleton className="h-9" />
+              </div>
+            ) : history.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">Draft runs you create are saved here.</p>
+            ) : (
+              <ul className="mt-2 -mx-2">
+                {history.map((r) => (
+                  <li key={r.id}>
+                    <button
+                      type="button"
+                      onClick={() => openRun(r.id)}
+                      disabled={busy !== null}
+                      className="w-full rounded-lg px-2 py-2 text-left hover:bg-surface-2 disabled:opacity-50"
+                    >
+                      <span className="line-clamp-1 text-sm">{r.idea}</span>
+                      <span className="text-xs text-subtle">
+                        {r.drafts} drafts · {ago(r.createdAt)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card className="space-y-2 p-5 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-muted">Peer index</span>
+              {data ? data.mode === "demo" ? <Badge>Demo data</Badge> : <Badge tone="success">Live</Badge> : <Badge>—</Badge>}
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted">Data version</span>
+              <span className="truncate font-mono text-xs">{data?.data_version ?? "—"}</span>
+            </div>
+            {data?.mode === "demo" && (
+              <p className="pt-2 text-xs leading-relaxed text-subtle">
+                Synthetic posts and keyword matching. The live index uses embeddings over the crawled peer posts.
+              </p>
+            )}
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,131 @@
+"use client";
+
+import { Check, Copy, FileText, History } from "lucide-react";
+import { useState } from "react";
+
+import { Tooltip } from "@/components/tooltip";
+import { Badge, Button, Card, Chip } from "@/components/ui";
+import type { DraftResponse } from "@/lib/drafts-contract";
+import type { RetrievedPost } from "@/lib/retrieval-contract";
+
+import { formatRelative } from "./post-card";
+
+export function quote(text: string, max = 60): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  return `“${t.length > max ? `${t.slice(0, max - 1)}…` : t}”`;
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-label="Copy draft"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          // Clipboard blocked (permissions or insecure context): the text stays selectable.
+        }
+      }}
+    >
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      {copied ? "Copied" : "Copy"}
+    </Button>
+  );
+}
+
+export function DraftResults({
+  idea,
+  res,
+  posts,
+  savedAt,
+}: {
+  idea: string;
+  res: DraftResponse;
+  /** Peer posts the drafts may reference: the draft's evidence plus the similar posts on screen. */
+  posts: Map<string, RetrievedPost>;
+  /** Set when reopened from history. */
+  savedAt?: string;
+}) {
+  const chunkById = new Map(res.evidence.chunks.map((c) => [c.chunk_id, c]));
+  const usedChunks = res.evidence.chunks.length;
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h2 className="text-[15px] font-medium">Draft candidates</h2>
+        <span className="min-w-0 truncate text-sm text-subtle">for {quote(idea)}</span>
+        <div className="ml-auto flex items-center gap-2">
+          <Badge tone="accent">{res.model ?? "Mock generator"}</Badge>
+          {res.mode === "demo" && <Badge>Demo data</Badge>}
+        </div>
+      </div>
+      <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
+        {savedAt ? (
+          <span className="inline-flex items-center gap-1.5">
+            <History className="size-3.5" /> Reopened from your history ({new Date(savedAt).toLocaleString()}).
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-success">
+            <Check className="size-3.5" /> Saved to your history.
+          </span>
+        )}
+        <span>
+          {res.drafts.length} new posts in different angles. Facts come only from your idea
+          {usedChunks > 0 && ` and ${usedChunks} passage${usedChunks === 1 ? "" : "s"} from your sources`}; similar posts
+          shaped the format, not the content. Nothing is posted.
+        </span>
+      </p>
+      {res.drafts.map((d, i) => (
+        <Card key={d.id} className="vx-rise p-5" style={{ animationDelay: `${i * 60}ms` }}>
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-accent/30 bg-accent/10 text-[11px] font-medium text-accent">
+              {String.fromCharCode(65 + i)}
+            </span>
+            <p className="min-w-0 flex-1 whitespace-pre-line text-[15px] leading-relaxed">{d.text}</p>
+            <CopyButton text={d.text} />
+          </div>
+          <div className="mt-3 space-y-2 pl-9 text-[13px]">
+            <p className="text-muted">{d.rationale}</p>
+            {d.evidence_chunk_ids.some((id) => chunkById.has(id)) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-subtle">Facts from</span>
+                {d.evidence_chunk_ids.map((id) => {
+                  const c = chunkById.get(id);
+                  return c ? (
+                    <Chip key={id} icon={<FileText className="size-3.5" />}>
+                      {c.title}, p. {c.page}
+                    </Chip>
+                  ) : null;
+                })}
+              </div>
+            )}
+            {d.evidence_post_ids.some((id) => posts.has(id)) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Tooltip
+                  content="Similar posts from researchers in your niche that the model looked at for format and angle. Their wording and claims are not copied into the draft, and nobody is mentioned."
+                  className="text-subtle"
+                >
+                  Format modeled on
+                </Tooltip>
+                {d.evidence_post_ids.map((id) => {
+                  const p = posts.get(id);
+                  return p ? (
+                    <a key={id} href={`#post-${id}`} className="rounded-lg hover:opacity-80">
+                      <Chip>
+                        @{p.author} · {formatRelative(p.y)}
+                      </Chip>
+                    </a>
+                  ) : null;
+                })}
+              </div>
+            )}
+          </div>
+        </Card>
+      ))}
+    </section>
+  );
+}
