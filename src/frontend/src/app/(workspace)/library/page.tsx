@@ -1,27 +1,20 @@
-import { BookText, Upload } from "lucide-react";
 import type { Metadata } from "next";
 
-import { Button, EmptyState, PageHeader } from "@/components/ui";
+import { PageHeader } from "@/components/ui";
+
+import { LibraryPanel } from "./library-panel";
 
 export const metadata: Metadata = { title: "Source library" };
 
 export default function LibraryPage() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
+        eyebrow="Step 1 · Your evidence"
         title="Source library"
-        subtitle="Your papers, screenshots, notes and voice memos. Drafts cite them as evidence."
-        action={
-          <Button variant="primary" disabled title="Uploads arrive in the next iteration">
-            <Upload className="size-4" /> Add material
-          </Button>
-        }
+        subtitle="Papers, results and notes your drafts can cite. Facts in a draft come from here or from your idea, never from other people's posts."
       />
-      <EmptyState
-        icon={<BookText className="size-5" />}
-        title="No material yet"
-        body="Upload a paper or screenshot, or record a note. VantageX separates facts from opinions and asks for missing context before drafting."
-      />
+      <LibraryPanel />
     </div>
   );
 }

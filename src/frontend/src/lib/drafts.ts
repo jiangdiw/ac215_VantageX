@@ -1,5 +1,6 @@
 import "server-only";
 
+import { anonymizeDrafts } from "./anonymize";
 import { DraftResponse, type DraftRequest } from "./drafts-contract";
 import { RetrieveRequest } from "./retrieval-contract";
 import { demoRetrieve } from "./retrieval-demo";
@@ -8,8 +9,13 @@ import { BackendError } from "./retrieval";
 /**
  * Live drafts from the Python backend when BACKEND_URL is set (it holds the Claude API key);
  * otherwise cached demo drafts, so the app and staff can run without any API keys.
+ * Evidence authors are anonymized.
  */
 export async function generateDrafts(req: DraftRequest, userId: string): Promise<DraftResponse> {
+  return anonymizeDrafts(await generateDraftsRaw(req, userId));
+}
+
+async function generateDraftsRaw(req: DraftRequest, userId: string): Promise<DraftResponse> {
   const backend = process.env.BACKEND_URL;
   if (!backend) return demoDrafts(req);
 
