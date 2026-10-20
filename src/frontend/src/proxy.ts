@@ -5,7 +5,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
-const WORKSPACE_PREFIXES = ["/overview", "/library", "/ideas", "/published", "/experiments", "/account"];
+const WORKSPACE_PREFIXES = ["/overview", "/library", "/ideas", "/published", "/account"];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -21,5 +21,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/overview/:path*", "/library/:path*", "/ideas/:path*", "/published/:path*", "/experiments/:path*", "/account/:path*"],
+  matcher: ["/overview/:path*", "/library/:path*", "/ideas/:path*", "/published/:path*", "/account/:path*"],
 };

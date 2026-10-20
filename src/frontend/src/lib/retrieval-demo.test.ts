@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { RetrieveRequest, RetrieveResponse } from "./retrieval-contract";
+import { RetrievedPost, RetrieveRequest, RetrieveResponse } from "./retrieval-contract";
 import { cosine, demoRetrieve, knnFeature, tokens } from "./retrieval-demo";
 
 describe("demo retrieval", () => {
@@ -30,6 +30,21 @@ describe("demo retrieval", () => {
       n_used: 2,
     });
     expect(knnFeature([{ similarity: 0, y: 1 }])).toEqual({ value: null, n_used: 0 });
+  });
+
+  it("accepts posts with media and a quoted post, and older responses without them", () => {
+    const base = demoRetrieve(RetrieveRequest.parse({ query: "reward hacking", k: 1 })).results[0];
+    const old: Record<string, unknown> = { ...base };
+    delete old.media; // as returned by a backend from before media support
+    delete old.quoted;
+    expect(RetrievedPost.parse(old)).toMatchObject({ media: [], quoted: null });
+    const rich = RetrievedPost.parse({
+      ...old,
+      media: [{ type: "video", url: "https://pbs.twimg.com/thumb.jpg", duration_ms: 57000 }],
+      quoted: { post_id: "9", author: "dave_nlp", text: "Quoted text", media: [{ type: "photo", url: "https://pbs.twimg.com/a.jpg" }] },
+    });
+    expect(rich.media[0]).toEqual({ type: "video", url: "https://pbs.twimg.com/thumb.jpg", width: null, height: null, duration_ms: 57000 });
+    expect(rich.quoted?.media[0].type).toBe("photo");
   });
 
   it("rejects too-short queries", () => {
