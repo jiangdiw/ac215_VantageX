@@ -6,6 +6,7 @@ import { and, avg, count, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { draftRun, retrievalRun } from "@/db/schema";
 
+import { anonymizeDraft } from "./anonymize";
 import { Draft } from "./drafts-contract";
 
 export type DraftRunSummary = {
@@ -62,7 +63,8 @@ export async function getDraftRun(userId: string, id: string): Promise<DraftRunD
     dataVersion: row.dataVersion,
     contextK: request.context_k ?? 5,
     drafts: items.success ? items.data.length : 0,
-    items: items.success ? items.data : [],
+    // Runs stored before authors were anonymized may name peer authors in their rationales.
+    items: items.success ? items.data.map((d) => anonymizeDraft(d)) : [],
   };
 }
 

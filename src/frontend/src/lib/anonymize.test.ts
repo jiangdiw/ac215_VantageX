@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+
+import { anonymizeDraft, anonymizeDrafts, anonymizeRetrieval, maskHandle } from "./anonymize";
+import type { DraftResponse } from "./drafts-contract";
+import { RetrievedPost } from "./retrieval-contract";
+
+const post = (author: string, post_id = "1") =>
+  RetrievedPost.parse({
+    post_id,
+    author,
+    author_followers: 100,
+    created_at: "2026-01-01T00:00:00Z",
+    text: "Synthetic post about eval methods.",
+    similarity: 0.5,
+    y: 0.1,
+    likes: 1,
+    reposts: 0,
+    replies: 0,
+    quotes: 0,
+    url: `https://x.com/${author}/status/${post_id}`,
+    media: [{ type: "photo", url: "https://example.com/m.jpg" }],
+    quoted: {
+      post_id: "2",
+      author: "quoted_person",
+      author_name: "Quoted Person",
+      text: "Synthetic quoted text.",
+      url: "https://x.com/quoted_person/status/2",
+    },
+  });
+
+describe("maskHandle", () => {
+  it("keeps the first and last character", () => {
+    expect(maskHandle("sample_researcher")).toBe("s***r");
+    expect(maskHandle("@abc")).toBe("a***c");
+  });
+
+  it("masks very short handles", () => {
+    expect(maskHandle("ab")).toBe("a*");
+    expect(maskHandle("a")).toBe("a*");
+  });
+});
+
+describe("anonymize", () => {
+  it("masks authors and drops names and links, keeping text and media", () => {
+    const res = anonymizeRetrieval({
+      mode: "live",
+      query: "q",
+      k: 1,
+      data_version: "v",
+      results: [post("sample_researcher")],
+      knn: { value: null, n_used: 0 },
+    });
+    const [p] = res.results;
+    expect(p).toMatchObject({ author: "s***r", url: null, text: "Synthetic post about eval methods." });
+    expect(p.media).toHaveLength(1);
+    expect(p.quoted).toMatchObject({ author: "q***n", author_name: null, url: null, text: "Synthetic quoted text." });
+  });
+
+  it("masks evidence handles in draft text and every mention in rationales", () => {
+    const res: DraftResponse = {
+      mode: "live",
+      model: null,
+      data_version: "v",
+      drafts: [
+        {
+          id: "d1",
+          text: "Thanks @Sample_Researcher and @my_coauthor!",
+          rationale: "Modeled on @sample_researcher's post and @other_peer's thread.",
+          evidence_post_ids: ["1"],
+          evidence_chunk_ids: [],
+          score: null,
+        },
+      ],
+      evidence: { posts: [post("sample_researcher")], chunks: [] },
+    };
+    const out = anonymizeDrafts(res);
+    expect(out.drafts[0].text).toBe("Thanks @S***r and @my_coauthor!");
+    expect(out.drafts[0].rationale).toBe("Modeled on @s***r's post and @o***r's thread.");
+    expect(out.evidence.posts[0]).toMatchObject({ author: "s***r", url: null });
+  });
+
+  it("masks mentions in stored rationales", () => {
+    const d = anonymizeDraft({
+      id: "d1",
+      text: "t",
+      rationale: "Like @sample_researcher.",
+      evidence_post_ids: [],
+      evidence_chunk_ids: [],
+      score: null,
+    });
+    expect(d.rationale).toBe("Like @s***r.");
+  });
+});

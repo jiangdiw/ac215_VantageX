@@ -91,6 +91,10 @@ Active item: `bg-surface-2` + `text-fg`; inactive: `text-muted`. The user menu l
 - Engagement is shown relative to the author's usual (e.g. "1.8× author's usual"), never as a bare "viral" score.
 - Retrieved peer posts are visible only to signed-in users. Public pages must not show full scraped post text:
   use the post id with a link to X (or the official X embed) instead (see the team's data terms position).
+- Retrieved peer posts never identify their author: handles (also of quoted posts) are masked to their first
+  and last character (`s***r`), display names are not shown, draft rationales mask every @mention, and there
+  is no link to the original post. Post text and media are shown. Done server-side in
+  `src/frontend/src/lib/anonymize.ts`.
 - Dates as `YYYY-MM-DD` in data views, `Mon D` in feeds. Large numbers with thousands separators.
 
 ## Accessibility
