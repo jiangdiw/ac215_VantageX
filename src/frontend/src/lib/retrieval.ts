@@ -1,5 +1,6 @@
 import "server-only";
 
+import { anonymizeRetrieval } from "./anonymize";
 import { RetrieveResponse, type RetrieveRequest } from "./retrieval-contract";
 import { demoRetrieve } from "./retrieval-demo";
 
@@ -7,9 +8,13 @@ export class BackendError extends Error {}
 
 /**
  * Live retrieval when BACKEND_URL points at the retrieval API; otherwise the bundled demo
- * data, so the app runs without the backend or any credentials.
+ * data, so the app runs without the backend or any credentials. Authors are anonymized.
  */
 export async function retrieve(req: RetrieveRequest): Promise<RetrieveResponse> {
+  return anonymizeRetrieval(await retrieveRaw(req));
+}
+
+async function retrieveRaw(req: RetrieveRequest): Promise<RetrieveResponse> {
   const backend = process.env.BACKEND_URL;
   if (!backend) return demoRetrieve(req);
 
