@@ -1,6 +1,6 @@
 # VantageX
 
-AC215 (Harvard, Fall 2026) course project. VantageX helps AI researchers write X posts that land with their own community: Claude drafts candidate posts, and a ranker trained on real engagement data from peer accounts in the same niche picks the strongest ones and shows similar past posts as evidence.
+AC215 (Harvard, Fall 2026) course project. VantageX helps AI researchers write social media research posts that land with their own community: Claude drafts candidate posts, and a ranker trained on real engagement data from peer accounts in the same niche picks the strongest ones and shows similar past posts as evidence.
 
 The core is our own data and model, not API calls: a versioned dataset of (post, engagement) pairs from the niche, a retrieval index over it, and a Niche Resonance Ranker trained on that dataset.
 
@@ -17,7 +17,7 @@ The core is our own data and model, not API calls: a versioned dataset of (post,
 ## Architecture
 
 ```
- Apify X scraper ──> crawl ──> raw posts (private GCS bucket, versioned with DVC)
+ Bluesky public API ──> crawl ──> raw posts (private GCS bucket, versioned with DVC)
                                     │
                                     v
                 ingest: clean -> engagement label -> chunk -> embed
@@ -36,14 +36,14 @@ The core is our own data and model, not API calls: a versioned dataset of (post,
 
 | Component | Folder | Status |
 |---|---|---|
-| Crawl (Apify client, `post.v1` schema, source adapters) | `src/crawl/` | Runner, schema and xquik adapter done; container pending |
+| Crawl (Bluesky public API, `post.v2` schema, source adapters) | `src/crawl/` | Bluesky crawler and snapshot CLI done |
 | Ingest (clean, label, chunk, embed, index) | `src/ingest/` | Runs on sample data locally and on the pilot snapshot on VM `vantagex-ml` |
 | Retrieve (top-k + knn feature) | `src/retrieve/` | Runs on sample data |
-| Data versioning | `.dvc/`, GCS bucket | Snapshot `20261012-pilot-backfill` (30 accounts, 3,264 posts) pushed and pull-verified |
+| Data versioning | `.dvc/`, GCS bucket | Snapshot `20261029-bluesky-api` (50 accounts, 1,839 posts) pushed and pull-verified; X pilot removed |
 | Web app (Next.js) | `src/frontend/` | Live on Cloud Run: https://vantagex-web-977384219102.us-central1.run.app (email + demo sign-in; Google once the OAuth client exists), retrieval and drafting |
 | App database | Cloud SQL `vantagex-db` (Postgres 17, Drizzle) | Live: users, sessions, profiles, retrieval and draft runs |
 | ML API (FastAPI) | `src/api/` | Live on VM `vantagex-ml`: `/retrieve`, `/draft` (Claude, mock without key), `/materials`; `/score` in MS3 |
-| Vector DB | ChromaDB on VM `vantagex-ml` (local: `docker-compose.yml`) | Live: peer index (pilot snapshot) + personal index (user material) |
+| Vector DB | ChromaDB on VM `vantagex-ml` (local: `docker-compose.yml`) | Live: peer index (Bluesky snapshot) + personal index (user material) |
 | Ranker, scoring API | — | MS3 |
 
 Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructure.md). The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
@@ -54,7 +54,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 .
 ├── src/                    # one folder per service; each has its own pyproject.toml (+ Dockerfile, uv.lock)
 │   ├── api/                # FastAPI ML service: retrieval, personal index, grounded drafting (Claude)
-│   ├── crawl/              # Apify runner, canonical post.v1 schema, source adapters (see src/crawl/README.md)
+│   ├── crawl/              # Bluesky crawler, canonical post.v2 schema, source adapters (see src/crawl/README.md)
 │   ├── frontend/           # Next.js web app: workspace UI, sign-in, retrieval (see src/frontend/README.md)
 │   ├── ingest/             # container: clean -> label -> chunk -> embed -> upsert into Chroma
 │   └── retrieve/           # container: embed query -> top-k similar posts + knn(x)
@@ -103,7 +103,7 @@ make run                    # build, start Chroma, ingest sample data, print the
 | `make test-api` | Run ML API tests (in-memory Chroma, mock drafter) |
 | `make lock` | Refresh `uv.lock` for each container after changing `pyproject.toml` |
 | `make clean` | Stop services and delete the Chroma volume |
-| `make crawl SNAPSHOT=... SINCE=... UNTIL=...` | Crawl accounts into a new data snapshot (needs `APIFY_TOKEN`) |
+| `make crawl SNAPSHOT=... SINCE=... UNTIL=...` | Crawl Bluesky accounts into a new data snapshot (no credentials needed) |
 | `make data-push` / `make data-pull` | Upload a snapshot to GCS with DVC / download the current data version |
 | `make frontend-install` / `frontend-dev` / `frontend-test` / `frontend-build` | Web app: install, dev server (port 3000), tests + lint, production build |
 
@@ -117,7 +117,6 @@ Set in `.env` (see `.env.example`):
 | `EMBED_MODEL` | `Qwen/Qwen3-Embedding-0.6B` | ingest, retrieve (`stub` for smoke tests) |
 | `DATA_VERSION` | `sample-v0` | ingest (written into vector metadata) |
 | `QUERY` | `LLM-as-judge reliability` | retrieve example |
-| `APIFY_TOKEN` | empty | crawl; only needed for real crawls |
 
 Web app variables (`SESSION_SECRET`, `AUTH_DEV_LOGIN`, `BACKEND_URL`, `PROFILE_STORE_PATH`): see [src/frontend/README.md](src/frontend/README.md).
 
