@@ -88,7 +88,7 @@ rationale, evidence_post_ids, score}]}`). Every run is stored in `draft_run`.
   "mode": "live" | "demo", "query": "...", "k": 5, "data_version": "20261012-pilot-backfill",
   "results": [{ "post_id": "...", "author": "...", "author_followers": 12345, "created_at": "ISO 8601",
                 "text": "...", "similarity": 0.83, "y": 0.42, "likes": 10, "reposts": 2, "replies": 1,
-                "quotes": 0, "url": "https://x.com/<author>/status/<id>" | null }],
+                "quotes": 0, "url": "https://bsky.app/profile/<did>/post/<rkey>" | null }],
   "knn": { "value": 0.31, "n_used": 20 }
 }
 ```

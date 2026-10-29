@@ -60,7 +60,7 @@ class TestIndex(unittest.TestCase):
     def test_search_ranks_by_similarity_and_builds_urls(self):
         posts, knn = build_index().search("LLM judges agreement", k=2)
         self.assertEqual([p.post_id for p in posts], ["102", "100"])
-        self.assertEqual(posts[0].url, "https://x.com/alice_ml/status/102")
+        self.assertIsNone(posts[0].url)  # numeric ids are not Bluesky AT-URIs
         self.assertIsNotNone(knn.value)
 
     def test_knn_feature_weights_and_skips_unlabeled(self):
