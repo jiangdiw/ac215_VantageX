@@ -18,7 +18,6 @@ RUN uv sync --no-dev --no-install-project
 
 # Application code last (changes most often). Tests are not copied.
 COPY *.py ./
-COPY adapters ./adapters
 COPY schemas ./schemas
 
 # crawl.py writes snapshots under DATA_DIR (mount the repo's ./data here).

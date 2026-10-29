@@ -6,7 +6,7 @@ replyCount, quoteCount and bookmarkCount. Replies and reposts are filtered out b
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -223,10 +223,47 @@ def to_pipeline_record(r: PostRecordV2) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ account.v2 (Bluesky accounts)
 #
-# Same annotation and screening blocks as account.v1 (schema.py), keyed by the Bluesky DID
+# Annotation and screening blocks, keyed by the Bluesky DID
 # instead of the X user id. Annotations are added later; the crawl only needs the list of handles.
 
-from schema import AccountAnnotations, AccountScreening  # noqa: E402  (shared vocabularies)
+Subfield = Literal[
+    "llm_nlp", "alignment_interp_safety", "rl", "robotics", "vision_generative",
+    "theory_optimization", "ml_systems_efficiency", "ml_for_science", "general_ml",
+    "ai_ethics_society", "unclear",
+]
+Role = Literal[
+    "professor", "academic_other", "postdoc", "phd_student", "undergraduate",
+    "industry_researcher", "industry_engineer", "researcher_nonprofit", "researcher_other",
+    "founder_exec", "other", "unclear",
+]
+
+
+class AccountAnnotations(_Model):
+    subfield: Subfield
+    subfield_source: Literal["bio", "seed_list", "manual", "none"]
+    role: Role
+    role_source: Literal["bio", "manual", "none"]
+    affiliation: str | None = None  # organisation(s) as stated in the bio, e.g. "CMU / OpenHands"
+    method: str  # how the labels were produced, e.g. "llm_bio_reading"
+    annotator: str  # who / what produced them
+    annotated_at: AwareDatetime
+    notes: str | None = None
+
+
+class AccountScreening(_Model):
+    """Metrics used to admit the account to a list; a snapshot, not refreshed."""
+
+    window_start: date
+    window_end: date  # inclusive
+    followers: int
+    original_posts: int  # originals (not reply / retweet) in the window, capped at ``original_posts_cap``
+    original_posts_cap: int
+    english_share: float  # lang == "en" over all original posts
+    english_share_linguistic: float | None = None  # same, over posts with a natural-language tag only
+    quote_share: float
+    passes_followers: bool
+    passes_frequency: bool
+    passes_english: bool
 
 ACCOUNT_SCHEMA_VERSION_V2 = "account.v2"
 
