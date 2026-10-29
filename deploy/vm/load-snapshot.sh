@@ -11,7 +11,7 @@ FILE_MD5=$(python3 - "$DIR_MD5" "$SNAPSHOT" <<'PY'
 import json, sys
 dir_md5, snapshot = sys.argv[1], sys.argv[2]
 entries = json.load(open(f".dvc/cache/files/md5/{dir_md5[:2]}/{dir_md5[2:]}.dir"))
-print(next(e["md5"] for e in entries if e["relpath"] == f"{snapshot}/posts_flat.jsonl"))
+print(next(e["md5"] for e in entries if e["relpath"] == "posts_flat.jsonl"))  # per-snapshot pointer: paths are relative to the snapshot folder
 PY
 )
 SRC="gs://vantagex-ac215-data/dvc_store/files/md5/${FILE_MD5:0:2}/${FILE_MD5:2}"
