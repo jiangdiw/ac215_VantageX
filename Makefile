@@ -50,11 +50,17 @@ crawl:
 	docker compose run --rm crawl backfill \
 		--accounts /$(ACCOUNTS) --since $(SINCE) --until $(UNTIL) --cap $(CAP) --snapshot $(SNAPSHOT)
 
-# Hash data/raw and data/canonical, upload new files to the GCS remote, then commit the pointers.
+# Track one snapshot: hash data/raw/<snap> and data/canonical/<snap>, move the pointers to data/,
+# then upload. Example: make data-push SNAPSHOT=20261029-bluesky-api
 data-push:
-	dvc add data/raw data/canonical
-	dvc push
-	@echo "Next: git add data/raw.dvc data/canonical.dvc data/.gitignore data/DATA_VERSION.md && git commit"
+	@test -n "$(SNAPSHOT)" || (echo "usage: make data-push SNAPSHOT=<name>"; exit 1)
+	dvc add data/raw/$(SNAPSHOT) data/canonical/$(SNAPSHOT)
+	mv data/raw/$(SNAPSHOT).dvc data/raw-$(SNAPSHOT).dvc
+	mv data/canonical/$(SNAPSHOT).dvc data/canonical-$(SNAPSHOT).dvc
+	sed -i.bak "s#path: $(SNAPSHOT)#path: raw/$(SNAPSHOT)#" data/raw-$(SNAPSHOT).dvc && rm data/raw-$(SNAPSHOT).dvc.bak
+	sed -i.bak "s#path: $(SNAPSHOT)#path: canonical/$(SNAPSHOT)#" data/canonical-$(SNAPSHOT).dvc && rm data/canonical-$(SNAPSHOT).dvc.bak
+	dvc push data/raw-$(SNAPSHOT).dvc data/canonical-$(SNAPSHOT).dvc
+	@echo "Next: git add data/raw-$(SNAPSHOT).dvc data/canonical-$(SNAPSHOT).dvc && git commit"
 
 # Download the data version referenced by the current commit.
 data-pull:
