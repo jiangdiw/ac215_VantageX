@@ -1,0 +1,237 @@
+{
+  "$defs": {
+    "AccountAnnotations": {
+      "additionalProperties": false,
+      "properties": {
+        "subfield": {
+          "enum": [
+            "llm_nlp",
+            "alignment_interp_safety",
+            "rl",
+            "robotics",
+            "vision_generative",
+            "theory_optimization",
+            "ml_systems_efficiency",
+            "ml_for_science",
+            "general_ml",
+            "ai_ethics_society",
+            "unclear"
+          ],
+          "title": "Subfield",
+          "type": "string"
+        },
+        "subfield_source": {
+          "enum": [
+            "bio",
+            "seed_list",
+            "manual",
+            "none"
+          ],
+          "title": "Subfield Source",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "professor",
+            "academic_other",
+            "postdoc",
+            "phd_student",
+            "undergraduate",
+            "industry_researcher",
+            "industry_engineer",
+            "researcher_nonprofit",
+            "researcher_other",
+            "founder_exec",
+            "other",
+            "unclear"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "role_source": {
+          "enum": [
+            "bio",
+            "manual",
+            "none"
+          ],
+          "title": "Role Source",
+          "type": "string"
+        },
+        "affiliation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Affiliation"
+        },
+        "method": {
+          "title": "Method",
+          "type": "string"
+        },
+        "annotator": {
+          "title": "Annotator",
+          "type": "string"
+        },
+        "annotated_at": {
+          "format": "date-time",
+          "title": "Annotated At",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        }
+      },
+      "required": [
+        "subfield",
+        "subfield_source",
+        "role",
+        "role_source",
+        "method",
+        "annotator",
+        "annotated_at"
+      ],
+      "title": "AccountAnnotations",
+      "type": "object"
+    },
+    "AccountScreening": {
+      "additionalProperties": false,
+      "description": "Metrics used to admit the account to a list; a snapshot, not refreshed.",
+      "properties": {
+        "window_start": {
+          "format": "date",
+          "title": "Window Start",
+          "type": "string"
+        },
+        "window_end": {
+          "format": "date",
+          "title": "Window End",
+          "type": "string"
+        },
+        "followers": {
+          "title": "Followers",
+          "type": "integer"
+        },
+        "original_posts": {
+          "title": "Original Posts",
+          "type": "integer"
+        },
+        "original_posts_cap": {
+          "title": "Original Posts Cap",
+          "type": "integer"
+        },
+        "english_share": {
+          "title": "English Share",
+          "type": "number"
+        },
+        "english_share_linguistic": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "English Share Linguistic"
+        },
+        "quote_share": {
+          "title": "Quote Share",
+          "type": "number"
+        },
+        "passes_followers": {
+          "title": "Passes Followers",
+          "type": "boolean"
+        },
+        "passes_frequency": {
+          "title": "Passes Frequency",
+          "type": "boolean"
+        },
+        "passes_english": {
+          "title": "Passes English",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "window_start",
+        "window_end",
+        "followers",
+        "original_posts",
+        "original_posts_cap",
+        "english_share",
+        "quote_share",
+        "passes_followers",
+        "passes_frequency",
+        "passes_english"
+      ],
+      "title": "AccountScreening",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "account.v2",
+      "default": "account.v2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "handle": {
+      "title": "Handle",
+      "type": "string"
+    },
+    "did": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Did"
+    },
+    "lists": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Lists",
+      "type": "array"
+    },
+    "annotations": {
+      "$ref": "#/$defs/AccountAnnotations"
+    },
+    "screening": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AccountScreening"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "handle",
+    "annotations"
+  ],
+  "title": "AccountRecordV2",
+  "type": "object"
+}

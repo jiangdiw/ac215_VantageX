@@ -22,8 +22,8 @@ COPY adapters ./adapters
 COPY schemas ./schemas
 
 # crawl.py writes snapshots under DATA_DIR (mount the repo's ./data here).
-# APIFY_TOKEN is passed at run time and is never baked into the image.
+# The Bluesky crawl needs no credentials (public AppView). Nothing secret is baked into the image.
 ENV DATA_DIR=/data
 
-ENTRYPOINT ["python", "crawl.py"]
+ENTRYPOINT ["python", "bluesky_crawl.py"]
 CMD ["--help"]

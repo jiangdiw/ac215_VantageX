@@ -43,14 +43,12 @@ services:
       - ./outputs:/outputs
       - hf_cache:/root/.cache/huggingface
 
-  # Not part of `make run` (needs an Apify token and costs money). Run it explicitly:
-  #   docker compose run --rm crawl backfill --accounts /data/accounts/pilot_v1.txt \
-  #     --since 2026-04-12 --until 2026-10-12 --snapshot <name>
+  # Not part of `make run` (it calls the public Bluesky API). Run it explicitly:
+  #   make crawl SNAPSHOT=<name> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD
   crawl:
     build: ./src/crawl
     profiles: ["crawl"]
     environment:
-      APIFY_TOKEN: ${APIFY_TOKEN:-}
       DATA_DIR: /data
     volumes:
       - ./data:/data
