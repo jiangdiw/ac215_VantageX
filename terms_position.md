@@ -1,8 +1,10 @@
 # X Data: Terms, Position and Migration Plan
 
-VantageX (AC215). Last updated October 19, 2026. Not legal advice; the teaching staff's decision is final. Sources are listed at the end.
+VantageX (AC215). Last updated October 29, 2026. Not legal advice; the teaching staff's decision is final. Sources are listed at the end.
 
 After our TF raised the terms question on October 7, we reviewed X's and Apify's terms in detail, shared our analysis and a mitigation plan, kept the pilot small and private, and paused all X collection while the staff decided. On October 19 the teaching staff asked us to move to permitted sources. Our source-independent pipeline lets us switch to Bluesky and the other sources suggested with limited rework.
+
+**Update, October 29, 2026.** The switch to Bluesky is done. X data has been removed from the repo, from the data bucket (14 objects from the pilot and smoke snapshots, kept in GCS soft delete for about 7 days), from the VM's Chroma index, and from local copies, and the X account lists are removed from git. The Bluesky snapshot `20261029-bluesky-api` (50 accounts, 1,839 posts) is loaded on the VM and serves retrieval. Still open: the Cloud SQL `retrieval_run` and `draft_run` pilot rows, the Apify run datasets, and whether git history is rewritten to remove the old pilot files, which needs the team's decision. Removal to be performed.
 
 ## 1. X and Apify terms, and our position
 
