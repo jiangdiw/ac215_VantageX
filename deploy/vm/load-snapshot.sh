@@ -1,11 +1,12 @@
 #!/bin/bash
 # Load a DVC data snapshot into the VM's Chroma index: copies posts_flat.jsonl from the DVC remote in GCS
 # to the VM and runs the ingest container, then restarts the API so it reports the new data version.
-# Usage (repo root, after `make data-pull`):  deploy/vm/load-snapshot.sh 20261012-pilot-backfill
+# Usage (repo root, after `make data-pull`):  deploy/vm/load-snapshot.sh 20261029-bluesky-api
 set -euo pipefail
 SNAPSHOT=${1:?usage: load-snapshot.sh <snapshot>}
 VM=${VM:-vantagex-ml}; ZONE=${ZONE:-us-central1-a}
-DIR_MD5=$(sed -n 's/^- md5: \(.*\)\.dir$/\1/p' data/canonical.dvc)
+# Each snapshot has its own pointer: data/canonical-<snapshot>.dvc
+DIR_MD5=$(sed -n 's/^- md5: \(.*\)\.dir$/\1/p' "data/canonical-$SNAPSHOT.dvc")
 FILE_MD5=$(python3 - "$DIR_MD5" "$SNAPSHOT" <<'PY'
 import json, sys
 dir_md5, snapshot = sys.argv[1], sys.argv[2]
