@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from typing import Any
 
@@ -14,8 +15,9 @@ class IndexNotReady(RuntimeError):
 
 
 def _url(post_id: str, author: str) -> str | None:
-    # Real X ids are numeric; the synthetic sample uses ids like "s0001".
-    return f"https://x.com/{author}/status/{post_id}" if post_id.isdigit() else None
+    # Bluesky ids are AT-URIs: at://<did>/app.bsky.feed.post/<rkey>. The sample ids (like "s0001") get no link.
+    m = re.fullmatch(r"at://(did:[^/]+)/app\.bsky\.feed\.post/([A-Za-z0-9]+)", post_id)
+    return f"https://bsky.app/profile/{m.group(1)}/post/{m.group(2)}" if m else None
 
 
 def knn_feature(neighbors: list[tuple[float, float | None]], k: int = 20) -> Knn:
