@@ -1,0 +1,6 @@
+outs:
+- md5: 39c3ba2e688df1ffdc373fc3eb574dc1.dir
+  size: 3590716
+  nfiles: 4
+  hash: md5
+  path: 20261029-bluesky-api

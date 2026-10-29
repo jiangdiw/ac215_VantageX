@@ -1,2 +1,6 @@
-/raw
-/canonical
+# Ignore snapshot contents; keep the per-snapshot .dvc pointers tracked.
+/raw/*
+!/raw/*.dvc
+/canonical/*
+!/canonical/*.dvc
+/checks

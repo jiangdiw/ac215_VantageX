@@ -38,16 +38,17 @@ clean:
 	docker compose down -v
 
 # --- Data: crawl -> DVC -> GCS (see docs/data_workflow.md) ---
-ACCOUNTS ?= data/accounts/pilot_v1.txt
-PER_ACCOUNT ?= 300
+ACCOUNTS ?= data/accounts/bluesky_50.txt
+CAP ?= 200
 
-# Needs APIFY_TOKEN in .env. Example:
-#   make crawl SNAPSHOT=20261012-pilot-backfill SINCE=2026-04-12 UNTIL=2026-10-12
+# Crawls Bluesky in the crawl container (public API, no login). Writes raw pages and post.v2 files
+# under data/ (git-ignored). Example:
+#   make crawl SNAPSHOT=20261029-bluesky SINCE=2026-06-28 UNTIL=2026-10-29
 crawl:
 	@test -n "$(SNAPSHOT)" -a -n "$(SINCE)" -a -n "$(UNTIL)" || \
-		(echo "usage: make crawl SNAPSHOT=<name> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD [ACCOUNTS=$(ACCOUNTS)] [PER_ACCOUNT=$(PER_ACCOUNT)]"; exit 1)
-	cd src/crawl && uv run python crawl.py backfill --accounts "$(CURDIR)/$(ACCOUNTS)" \
-		--since $(SINCE) --until $(UNTIL) --per-account $(PER_ACCOUNT) --snapshot $(SNAPSHOT)
+		(echo "usage: make crawl SNAPSHOT=<name> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD [ACCOUNTS=$(ACCOUNTS)] [CAP=$(CAP)]"; exit 1)
+	docker compose run --rm crawl backfill \
+		--accounts /$(ACCOUNTS) --since $(SINCE) --until $(UNTIL) --cap $(CAP) --snapshot $(SNAPSHOT)
 
 # Hash data/raw and data/canonical, upload new files to the GCS remote, then commit the pointers.
 data-push:
