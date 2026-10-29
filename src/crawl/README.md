@@ -1,70 +1,82 @@
 # crawl
 
-Collects X posts through Apify and turns them into canonical `post.v1` records.
+Collects Bluesky posts through the public AppView API (no login, no paid actor) and turns them into canonical `post.v2` records.
+The crawl runs in the `crawl` container (`make crawl`); tests run locally (`make test-crawl`).
 
 | File | What |
 |---|---|
-| `apify_runner.py` | Run an Apify actor with a spending cap; save raw items (JSONL) + run metadata |
-| `schema.py` | Canonical record (`PostRecord`) and the flat pipeline view (`to_pipeline_record`) |
-| `adapters/` | One module per data source: raw item -> `PostRecord` (`xquik.py` today) |
-| `crawl.py` | Snapshot crawl CLI (`make crawl`); see [docs/data_workflow.md](../../docs/data_workflow.md) |
-| `schemas/*.schema.json` | JSON Schemas for `post.v1` and `account.v1`, generated from `schema.py` (`python schema.py`) |
-| `tests/` | Schema and adapter tests on synthetic fixtures |
+| `bluesky_crawl.py` | Snapshot crawl CLI (`backfill`): reads accounts, fetches each feed, writes raw pages and canonical files. See [docs/data_workflow.md](../../docs/data_workflow.md) |
+| `bluesky.py` | Canonical record (`PostRecordV2`), account record (`AccountRecordV2`), adapter from feed items, and the flat pipeline view (`to_pipeline_record`) |
+| `check_snapshot.py` | Sanity report for a snapshot: counts, empty text, zero engagement, deleted posts (`data/checks/<snapshot>.json`) |
+| `schemas/*.schema.json` | JSON Schemas for `post.v2` and `account.v2`, generated from `bluesky.py` by `write_json_schema` |
+| `tests/` | Adapter, schema and CLI tests on synthetic fixtures (no network) |
 
 ## Data layers
 
-1. **Raw**: actor output exactly as returned, plus `run.json` (actor, input, run id, cost). Never edited.
-2. **Canonical** (`post.v1`): one `PostRecord` per post, independent of the data source.
-3. **Pipeline view**: flat dict from `to_pipeline_record`, read by cleaning / labels / RAG.
+1. **Raw**: the API pages exactly as returned, one file per account (`data/raw/<snapshot>/<handle>.pages.jsonl`). Never edited.
+2. **Canonical** (`post.v2`): one `PostRecordV2` per post (`data/canonical/<snapshot>/posts.jsonl`), plus `accounts.jsonl` and `manifest.json`.
+3. **Pipeline view**: flat rows from `to_pipeline_record` (`posts_flat.jsonl`), read by cleaning, labels and retrieval.
 
-Switching data source = add an adapter. Layers 2 and 3 do not change.
+Downstream code reads only the pipeline view and the canonical fields, never raw API fields.
 
-## `PostRecord` layout
+## Crawl rules
 
-Mirrors the X API v2 response, with names from the
-[X API v2 data dictionary](https://docs.x.com/x-api/fundamentals/data-dictionary).
+- Accounts come from `data/accounts/<list>.txt`, one handle per line.
+- Each feed is read newest first. Posts outside `[SINCE, UNTIL)` are skipped, and reading stops once the window is passed.
+- Reposts and replies are skipped. Only original posts are kept.
+- `CAP` limits the posts kept per account (default 200). Accounts that hit it are listed in the manifest as `accounts_capped`.
+- The crawler refuses to overwrite an existing snapshot name.
 
-| Section | Content |
+## `PostRecordV2` layout
+
+Field names follow the AT Protocol post record. Identity is the DID; handles can change.
+
+| Field | Content |
 |---|---|
-| `schema_version` | `"post.v1"` |
-| `data` | v2 Post object: `id`, `text`, `created_at`, `author_id`, `conversation_id`, `in_reply_to_user_id`, `lang`, `public_metrics` (`like_count`, `retweet_count`, `reply_count`, `quote_count`, `bookmark_count`, `impression_count`), `referenced_tweets`, `entities`, `attachments`, `note_tweet`, `edit_history_tweet_ids`, `edit_controls`, ... |
-| `includes` | v2 expansions: `users` (author snapshot with `public_metrics.followers_count` etc.), `media`, `places`, `polls`, `tweets` (quoted / retweeted posts) |
-| `extensions` | Fields scrapers return that v2 does not: `is_note_tweet`, `retweeted_at`, `previous_public_metrics` (before last edit), `community_note`, `card`, ... |
-| `collection` | `source`, `adapter_version`, `observed_at` (when metrics were read), `source_run_id`, `source_query` |
-| `vendor_extra` | Raw top-level keys the adapter did not map (also on `User` and `Media`) |
+| `schema_version` | `"post.v2"` |
+| `uri`, `cid` | AT-URI of the post (`at://<did>/app.bsky.feed.post/<rkey>`) and its content hash |
+| `did`, `handle` | author DID and handle at crawl time |
+| `text`, `created_at`, `indexed_at` | post text and timestamps |
+| `langs`, `tags`, `links` | language tags, hashtags and external links from the post facets |
+| `embed_type`, `quoted_uri` | embed kind (`none`, `images`, `video`, `external`, `record`, `recordWithMedia`) and the quoted post URI if the embed is a quote |
+| `metrics` | `like_count`, `repost_count`, `reply_count`, `quote_count`, `bookmark_count` (Bluesky has no view count) |
+| `author` | `AuthorInfo`: DID, handle, display name, followers, follows, posts |
+| `collection` | `CollectionInfo`: source (`bluesky`), endpoint, `observed_at`, window, cap, adapter version |
 
-Only ids are required; anything a source does not provide is `None` / empty, never guessed.
-Canonical models reject unknown fields, so a typo cannot silently create a new field.
+Unknown fields are rejected, so a typo cannot silently create a new field.
 
 ## Pipeline view (`to_pipeline_record`)
 
 | Field | Derived from |
 |---|---|
-| `id`, `author`, `author_id`, `author_followers` | `data.id`, author `username`, `data.author_id`, author `followers_count` |
-| `created_at`, `observed_at` | `data.created_at`, `collection.observed_at` (ISO 8601, UTC) |
-| `text`, `lang` | `data.note_tweet.text` if present else `data.text`; `data.lang` |
-| `likes`, `reposts`, `replies`, `quotes`, `bookmarks`, `views` | `data.public_metrics` |
-| `is_reply`, `is_retweet`, `is_quote` | `data.referenced_tweets` types (`replied_to`, `retweeted`, `quoted`) |
-| `in_reply_to_self`, `conversation_id` | reply to the author's own post (thread continuation); `data.conversation_id` |
-| `has_media`, `media_type` | attached media types: `none` / `image` / `video` (GIFs count as video) |
-| `has_link` | any URL entity pointing outside x.com / twitter.com |
+| `id` | `uri` (AT-URI) |
+| `author`, `author_id`, `author_followers` | `author.handle`, `author.did`, `author.followers_count` |
+| `created_at`, `observed_at` | `created_at`, `collection.observed_at` (ISO 8601, UTC) |
+| `text`, `lang` | `text`; first of `langs` |
+| `likes`, `reposts`, `replies`, `quotes`, `bookmarks` | `metrics` |
+| `views` | `None` (not available on Bluesky) |
+| `is_reply`, `is_retweet`, `in_reply_to_self`, `conversation_id` | `False` / `None` (replies and reposts are filtered out before this step) |
+| `is_quote` | `quoted_uri` is set |
+| `has_media`, `media_type` | `images` -> `photo`, `video` -> `video`, `recordWithMedia` -> `mixed`, otherwise `none` (`has_media` is `media_type != none`) |
+| `has_link` | `links` is not empty |
 | `source` | `collection.source` |
 
-## Account annotations (`account.v1`)
+## Account annotations (`account.v2`)
 
-Subfield, role and affiliation are account-level labels we infer, not data X returns, so they are not stored on posts.
-`AccountRecord` in `schema.py` holds them (controlled vocabularies + provenance + screening metrics), one record per account in
-`data/accounts/<list>.accounts.jsonl`. `account_fields(row, load_accounts(path))` joins them onto a pipeline row as
-`author_subfield`, `author_role`, `author_affiliation`. Definitions: [docs/account_annotations.md](../../docs/account_annotations.md).
+`AccountRecordV2` holds one account's list membership, optional annotations (subfield, role, affiliation, provenance) and
+screening metrics, keyed by DID. The vocabularies (`Subfield`, `Role`) and the `AccountAnnotations` / `AccountScreening` classes
+live in `bluesky.py`. Definitions: [docs/account_annotations.md](../../docs/account_annotations.md).
 
 ## Adding a data source
 
-Create `adapters/<name>.py` with `SOURCE`, `ADAPTER_VERSION` and
-`adapt(item, *, observed_at, run_id=None, query=None) -> PostRecord`, register it in
-`adapters/__init__.py`, and add tests with synthetic fixtures (never real post text).
+Add a module with an adapter from that source's records to `PostRecordV2`-style fields, keep the pipeline view unchanged, and
+write tests on synthetic fixtures only (never real post text).
 
 ## Tests
 
 ```bash
 make test-crawl        # or: cd src/crawl && uv run python -m unittest discover -s tests -t .
 ```
+
+The tests cover the adapter, metric mapping, facets, quote and external embeds, filters, the flat view, JSON round trips, the
+committed schema files, and rejection of unknown fields.
