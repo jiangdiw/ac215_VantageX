@@ -1,10 +1,9 @@
 [project]
 name = "vantagex-crawl"
 version = "0.1.0"
-description = "Run Apify X scrapers and save raw posts"
+description = "Crawl Bluesky accounts through the public API and save raw and canonical posts"
 requires-python = ">=3.12"
 dependencies = [
-    "apify-client>=3.3,<4",
     "pydantic>=2.7,<3",
     "python-dotenv>=1.0",
 ]

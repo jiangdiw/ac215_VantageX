@@ -185,8 +185,8 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "const": "account.v1",
-      "default": "account.v1",
+      "const": "account.v2",
+      "default": "account.v2",
       "title": "Schema Version",
       "type": "string"
     },
@@ -194,7 +194,7 @@
       "title": "Handle",
       "type": "string"
     },
-    "user_id": {
+    "did": {
       "anyOf": [
         {
           "type": "string"
@@ -204,7 +204,7 @@
         }
       ],
       "default": null,
-      "title": "User Id"
+      "title": "Did"
     },
     "lists": {
       "items": {
@@ -232,6 +232,6 @@
     "handle",
     "annotations"
   ],
-  "title": "AccountRecord",
+  "title": "AccountRecordV2",
   "type": "object"
 }

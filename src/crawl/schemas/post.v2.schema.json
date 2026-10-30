@@ -1,0 +1,276 @@
+{
+  "$defs": {
+    "AuthorInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "did": {
+          "title": "Did",
+          "type": "string"
+        },
+        "handle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Handle"
+        },
+        "display_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display Name"
+        },
+        "followers_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Followers Count"
+        },
+        "follows_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Follows Count"
+        },
+        "posts_count": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Posts Count"
+        }
+      },
+      "required": [
+        "did"
+      ],
+      "title": "AuthorInfo",
+      "type": "object"
+    },
+    "CollectionInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "const": "bluesky",
+          "default": "bluesky",
+          "title": "Source",
+          "type": "string"
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "observed_at": {
+          "format": "date-time",
+          "title": "Observed At",
+          "type": "string"
+        },
+        "window_start": {
+          "title": "Window Start",
+          "type": "string"
+        },
+        "window_end": {
+          "title": "Window End",
+          "type": "string"
+        },
+        "cap_per_account": {
+          "title": "Cap Per Account",
+          "type": "integer"
+        },
+        "adapter_version": {
+          "default": "bluesky.1",
+          "title": "Adapter Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "endpoint",
+        "observed_at",
+        "window_start",
+        "window_end",
+        "cap_per_account"
+      ],
+      "title": "CollectionInfo",
+      "type": "object"
+    },
+    "Metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "like_count": {
+          "default": 0,
+          "title": "Like Count",
+          "type": "integer"
+        },
+        "repost_count": {
+          "default": 0,
+          "title": "Repost Count",
+          "type": "integer"
+        },
+        "reply_count": {
+          "default": 0,
+          "title": "Reply Count",
+          "type": "integer"
+        },
+        "quote_count": {
+          "default": 0,
+          "title": "Quote Count",
+          "type": "integer"
+        },
+        "bookmark_count": {
+          "default": 0,
+          "title": "Bookmark Count",
+          "type": "integer"
+        }
+      },
+      "title": "Metrics",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "post.v2",
+      "default": "post.v2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "uri": {
+      "title": "Uri",
+      "type": "string"
+    },
+    "cid": {
+      "title": "Cid",
+      "type": "string"
+    },
+    "did": {
+      "title": "Did",
+      "type": "string"
+    },
+    "handle": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Handle"
+    },
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Created At"
+    },
+    "indexed_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Indexed At"
+    },
+    "langs": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Langs",
+      "type": "array"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "links": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Links",
+      "type": "array"
+    },
+    "embed_type": {
+      "default": "none",
+      "title": "Embed Type",
+      "type": "string"
+    },
+    "quoted_uri": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Quoted Uri"
+    },
+    "metrics": {
+      "$ref": "#/$defs/Metrics"
+    },
+    "author": {
+      "$ref": "#/$defs/AuthorInfo"
+    },
+    "collection": {
+      "$ref": "#/$defs/CollectionInfo"
+    }
+  },
+  "required": [
+    "uri",
+    "cid",
+    "did",
+    "text",
+    "author",
+    "collection"
+  ],
+  "title": "PostRecordV2",
+  "type": "object"
+}

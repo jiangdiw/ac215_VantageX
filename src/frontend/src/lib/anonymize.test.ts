@@ -17,14 +17,14 @@ const post = (author: string, post_id = "1") =>
     reposts: 0,
     replies: 0,
     quotes: 0,
-    url: `https://x.com/${author}/status/${post_id}`,
+    url: `https://bsky.app/profile/${author}/post/${post_id}`,
     media: [{ type: "photo", url: "https://example.com/m.jpg" }],
     quoted: {
       post_id: "2",
       author: "quoted_person",
       author_name: "Quoted Person",
       text: "Synthetic quoted text.",
-      url: "https://x.com/quoted_person/status/2",
+      url: "https://bsky.app/profile/quoted_person/post/2",
     },
   });
 

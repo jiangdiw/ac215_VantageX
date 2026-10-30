@@ -1,16 +1,17 @@
 #!/bin/bash
 # Load a DVC data snapshot into the VM's Chroma index: copies posts_flat.jsonl from the DVC remote in GCS
 # to the VM and runs the ingest container, then restarts the API so it reports the new data version.
-# Usage (repo root, after `make data-pull`):  deploy/vm/load-snapshot.sh 20261012-pilot-backfill
+# Usage (repo root, after `make data-pull`):  deploy/vm/load-snapshot.sh 20261029-bluesky-api
 set -euo pipefail
 SNAPSHOT=${1:?usage: load-snapshot.sh <snapshot>}
 VM=${VM:-vantagex-ml}; ZONE=${ZONE:-us-central1-a}
-DIR_MD5=$(sed -n 's/^- md5: \(.*\)\.dir$/\1/p' data/canonical.dvc)
+# Each snapshot has its own pointer: data/canonical-<snapshot>.dvc
+DIR_MD5=$(sed -n 's/^- md5: \(.*\)\.dir$/\1/p' "data/canonical-$SNAPSHOT.dvc")
 FILE_MD5=$(python3 - "$DIR_MD5" "$SNAPSHOT" <<'PY'
 import json, sys
 dir_md5, snapshot = sys.argv[1], sys.argv[2]
 entries = json.load(open(f".dvc/cache/files/md5/{dir_md5[:2]}/{dir_md5[2:]}.dir"))
-print(next(e["md5"] for e in entries if e["relpath"] == f"{snapshot}/posts_flat.jsonl"))
+print(next(e["md5"] for e in entries if e["relpath"] == "posts_flat.jsonl"))  # per-snapshot pointer: paths are relative to the snapshot folder
 PY
 )
 SRC="gs://vantagex-ac215-data/dvc_store/files/md5/${FILE_MD5:0:2}/${FILE_MD5:2}"

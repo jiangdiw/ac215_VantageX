@@ -32,7 +32,7 @@ out = [
     json.dumps(d["retrieve_request"]),
     "```",
     "",
-    "Post text is omitted here (raw text stays in the private bucket); the links open the posts on X.",
+    "Post text is omitted here (raw text stays in the private bucket); the links open the posts on Bluesky.",
     "",
     "| # | similarity | author | date | vs author's usual | likes | post |",
     "|---|---|---|---|---|---|---|",

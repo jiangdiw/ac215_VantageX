@@ -117,7 +117,7 @@ function QuotedCard({ quoted }: { quoted: QuotedPost }) {
             rel="noreferrer"
             className="ml-auto inline-flex items-center gap-1 text-muted hover:text-fg"
           >
-            View on X <ExternalLink className="size-3.5" />
+            View on Bluesky <ExternalLink className="size-3.5" />
           </a>
         )}
       </div>
@@ -152,7 +152,7 @@ export function PostCard({ post, rank }: { post: RetrievedPost; rank: number }) 
         <span className="tabular-nums">{count(post.quotes, "quote")}</span>
         {post.url && (
           <a href={post.url} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 hover:text-fg">
-            View on X <ExternalLink className="size-3.5" />
+            View on Bluesky <ExternalLink className="size-3.5" />
           </a>
         )}
       </div>
