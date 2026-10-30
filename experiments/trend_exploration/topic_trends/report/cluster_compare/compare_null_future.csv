@@ -1,0 +1,9 @@
+method,topics,noise %,median papers/topic/week,largest topic share,top-5 precision,random,lift,eval weeks
+kmeans K=25,25,0%,14.4,6%,0%,0.0%,,46
+kmeans K=50,50,0%,6.7,4%,0%,0.5%,0.0,46
+kmeans K=100,100,0%,3.4,2%,0%,2.1%,0.2,46
+kmeans K=200,200,0%,1.7,1%,1%,1.0%,0.9,46
+hdbscan min_size=15,255,29%,1.0,2%,0%,0.7%,0.0,46
+hdbscan min_size=30,131,25%,2.0,5%,0%,1.5%,0.0,46
+hdbscan min_size=60,84,24%,3.2,5%,2%,1.5%,1.5,46
+hdbscan min_size=120,40,25%,6.9,6%,1%,0.9%,1.5,46

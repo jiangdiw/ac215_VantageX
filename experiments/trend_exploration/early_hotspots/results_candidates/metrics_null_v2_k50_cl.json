@@ -1,0 +1,51 @@
+{
+ "n": 318,
+ "pos_rate": 0.1540880503144654,
+ "train": 296,
+ "test": 22,
+ "results": {
+  "ROC-AUC": {
+   "random": NaN,
+   "baseline: burst z": NaN,
+   "baseline: docs last 2 wk": NaN,
+   "logistic regression": NaN,
+   "gradient boosting": NaN,
+   "LR: frequency features only": NaN,
+   "LR: frequency + cross-source": NaN
+  },
+  "PR-AUC": {
+   "random": 0.0,
+   "baseline: burst z": 0.0,
+   "baseline: docs last 2 wk": 0.0,
+   "logistic regression": 0.0,
+   "gradient boosting": 0.0,
+   "LR: frequency features only": 0.0,
+   "LR: frequency + cross-source": 0.0
+  },
+  "precision@5 per week": {
+   "random": 0.0,
+   "baseline: burst z": 0.0,
+   "baseline: docs last 2 wk": 0.0,
+   "logistic regression": 0.0,
+   "gradient boosting": 0.0,
+   "LR: frequency features only": 0.0,
+   "LR: frequency + cross-source": 0.0
+  }
+ },
+ "lr_coef": {
+  "age_weeks": -0.4562964495998718,
+  "has_digit": -0.30295791183279597,
+  "is_hn": -0.26638098725068216,
+  "other_source_any": -0.2564721486562875,
+  "accel": -0.1866886456108006,
+  "log_obs_2wk": -0.1498518183494641,
+  "brand_new": 0.0,
+  "length": 0.011217686110278877,
+  "log_comments_2wk": 0.01845356490563299,
+  "log_points_2wk": 0.051984955317258594,
+  "title_share": 0.1518836089279377,
+  "other_source_4wk": 0.25048473463225435,
+  "z": 0.6518494460299219,
+  "log_base_8wk": 1.084699251928755
+ }
+}

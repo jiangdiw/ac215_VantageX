@@ -1,0 +1,3 @@
+data,candidates,out-of-time,positives,ROC-AUC,95% CI,slope alone
+real_mpnet_a0.7,124,98,17,0.61,0.46-0.75,0.4
+null_mpnet_a0.7,125,89,7,0.72,0.59-0.85,0.3

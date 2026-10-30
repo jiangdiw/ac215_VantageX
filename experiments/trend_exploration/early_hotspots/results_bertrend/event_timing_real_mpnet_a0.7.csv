@@ -1,0 +1,7 @@
+event,BERTrend first in weekly top-20,event papers in top-3 topics,weeks flagged: overall,8 wk before,8 wk after
+DPO,n/a (before scored weeks),,,,
+Mamba,2023-08-28 (-14 wk),14/27,88%,100%,100%
+KAN,2023-11-06 (-26 wk),3/6,18%,25%,0%
+o1 / test-time scaling,2024-03-18 (-26 wk),79/218,90%,50%,100%
+MCP,2024-05-27 (-26 wk),3/7,9%,12%,25%
+DeepSeek-R1 / GRPO,2024-07-22 (-26 wk),144/404,89%,100%,100%

@@ -1,0 +1,20 @@
+{
+ "weeks": [
+  "2024-12-23",
+  "2025-03-31",
+  15
+ ],
+ "base_rate_random_topic": 0.035,
+ "top5_by_growth_ratio": [
+  0.2,
+  75
+ ],
+ "top5_by_zscore": [
+  0.173,
+  75
+ ],
+ "persistent_top5_3of4": [
+  0.065,
+  37
+ ]
+}

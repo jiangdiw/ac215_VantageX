@@ -1,0 +1,76 @@
+week,topic,z,real_rise
+2024-12-23,T34 text classification · shot,3.6,0
+2024-12-23,T10 image · diffusion,3.0,0
+2024-12-23,T19 clinical · biomedical,2.7,0
+2024-12-23,T14 question · answering,2.6,0
+2024-12-23,T47 sentiment · emotion,2.6,0
+2024-12-30,T14 question · answering,3.3,0
+2024-12-30,T47 sentiment · emotion,3.0,0
+2024-12-30,T49 social · media,2.9,0
+2024-12-30,T34 text classification · shot,2.2,0
+2024-12-30,T04 speech · audio,2.0,0
+2025-01-06,T17 mental · depression,4.0,1
+2025-01-06,T13 reasoning · thought,3.0,0
+2025-01-06,T01 benchmarking · judge,2.5,0
+2025-01-06,T27 speech · asr,2.4,0
+2025-01-06,T29 summarization · abstractive,2.2,0
+2025-01-13,T07 instruction · prompt,3.9,0
+2025-01-13,T17 mental · depression,3.8,1
+2025-01-13,T04 speech · audio,3.3,0
+2025-01-13,T08 retrieval augmented · augmented generation,3.0,0
+2025-01-13,T49 social · media,3.0,0
+2025-01-20,T17 mental · depression,4.3,0
+2025-01-20,T27 speech · asr,3.2,0
+2025-01-20,T04 speech · audio,2.2,0
+2025-01-20,T29 summarization · abstractive,1.9,0
+2025-01-20,T07 instruction · prompt,1.6,0
+2025-01-27,T17 mental · depression,3.3,0
+2025-01-27,T13 reasoning · thought,2.4,1
+2025-01-27,T45 tuning · fine,2.2,0
+2025-01-27,T08 retrieval augmented · augmented generation,2.1,0
+2025-01-27,T27 speech · asr,1.9,0
+2025-02-03,T08 retrieval augmented · augmented generation,2.9,0
+2025-02-03,T27 speech · asr,2.5,0
+2025-02-03,T35 legal · court,2.3,0
+2025-02-03,T30 mathematical · reasoning,2.1,0
+2025-02-03,T45 tuning · fine,1.8,0
+2025-02-10,T15 inference · compression,4.4,0
+2025-02-10,T45 tuning · fine,3.0,0
+2025-02-10,T24 context · long,2.8,1
+2025-02-10,T20 jailbreak · attacks,2.4,0
+2025-02-10,T31 fact · checking,2.1,0
+2025-02-17,T24 context · long,5.0,1
+2025-02-17,T15 inference · compression,4.9,0
+2025-02-17,T13 reasoning · thought,3.2,1
+2025-02-17,T06 explanations · mind,3.2,0
+2025-02-17,T20 jailbreak · attacks,2.9,0
+2025-02-24,T24 context · long,6.1,0
+2025-02-24,T15 inference · compression,5.4,0
+2025-02-24,T20 jailbreak · attacks,5.1,0
+2025-02-24,T05 multilingual · cross lingual,4.0,0
+2025-02-24,T06 explanations · mind,3.9,0
+2025-03-03,T12 hallucination · mitigating,4.8,1
+2025-03-03,T24 context · long,4.8,0
+2025-03-03,T13 reasoning · thought,4.3,1
+2025-03-03,T05 multilingual · cross lingual,3.8,0
+2025-03-03,T06 explanations · mind,3.7,0
+2025-03-10,T05 multilingual · cross lingual,5.5,0
+2025-03-10,T12 hallucination · mitigating,5.0,1
+2025-03-10,T13 reasoning · thought,3.0,1
+2025-03-10,T06 explanations · mind,2.8,0
+2025-03-10,T01 benchmarking · judge,2.6,0
+2025-03-17,T09 bias · gender,3.5,1
+2025-03-17,T01 benchmarking · judge,3.4,0
+2025-03-17,T05 multilingual · cross lingual,2.6,0
+2025-03-17,T03 multimodal · multi modal,2.4,0
+2025-03-17,T13 reasoning · thought,2.3,1
+2025-03-24,T09 bias · gender,3.7,1
+2025-03-24,T21 medical · clinical,2.3,0
+2025-03-24,T03 multimodal · multi modal,2.2,0
+2025-03-24,T01 benchmarking · judge,2.2,0
+2025-03-24,T43 dialogue · conversational,2.2,0
+2025-03-31,T09 bias · gender,3.4,0
+2025-03-31,T39 agents · multi agent,3.0,0
+2025-03-31,T42 vision · visual,2.9,0
+2025-03-31,T36 scientific · science,2.6,0
+2025-03-31,T37 embodied · robot,2.6,0

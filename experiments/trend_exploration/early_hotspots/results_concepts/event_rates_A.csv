@@ -1,0 +1,6 @@
+event,concept,event papers in this concept,weeks in top-20: overall,8 wk before,8 wk after
+Mamba,attention · linear · linear attention,16%,11%,25%,0%
+KAN,networks · spiking · neural networks,33%,1%,0%,0%
+o1 / test-time scaling,reasoning · step · improves reasoning,16%,24%,0%,50%
+MCP,tool · tool learning · tools,15%,2%,0%,0%
+DeepSeek-R1 / GRPO,reasoning · step · improves reasoning,20%,24%,25%,0%
