@@ -1,0 +1,262 @@
+import os
+import unittest
+from datetime import date
+from unittest import mock
+
+from collect import common, config
+from collect.runner import AbortSource
+from collect.sources import arxiv, bluesky, github, hackernews, huggingface
+from tests.helpers import HttpTestCase, ok
+
+NS = ('xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/" '
+      'xmlns:arxiv="http://arxiv.org/schemas/atom"')
+
+
+def atom(ids, total, error=False):
+    entries = "".join(
+        f'<entry><id>http://arxiv.org/abs/{i}v2</id><title> Title\n {i} </title><summary>Sum {i}</summary>'
+        f'<published>2026-10-01T12:00:00Z</published><updated>2026-10-02T12:00:00Z</updated>'
+        f'<category term="cs.CL"/><category term="cs.LG"/><arxiv:primary_category term="cs.CL"/></entry>'
+        for i in ids)
+    if error:
+        entries = '<entry><id>http://arxiv.org/api/errors</id><summary>bad query</summary></entry>'
+    return f'<feed {NS}><opensearch:totalResults>{total}</opensearch:totalResults>{entries}</feed>'.encode()
+
+
+class ArxivTests(HttpTestCase):
+    def test_parse_feed(self):
+        items, total = arxiv.parse_feed(atom(["2610.00001"], 1), "obs", "cs.CL")
+        self.assertEqual(total, 1)
+        self.assertEqual((items[0]["item_id"], items[0]["title"], items[0]["tags"]), ("2610.00001", "Title 2610.00001", ["cs.CL", "cs.LG"]))
+
+    def test_error_entry_raises(self):
+        with self.assertRaises(RuntimeError):
+            arxiv.parse_feed(atom([], 0, error=True), "obs")
+
+    def test_pagination(self):
+        def handler(url, params, *_):
+            start = params["start"]
+            n = min(arxiv.PAGE_SIZE, 450 - start)
+            return ok(atom([f"2610.{start + k:05d}" for k in range(n)], 450))
+        fake = self.serve(handler)
+        items, meta = arxiv.fetch_window("cs.CL", date(2026, 10, 1), date(2026, 10, 8))
+        self.assertEqual((len(items), meta["requests"]), (450, 3))
+        self.assertIn("20261001", fake.calls[0][1]["search_query"])
+        self.assertIn("202610072359", fake.calls[0][1]["search_query"])  # end day is exclusive
+
+    def test_empty_page_before_total_is_an_error(self):
+        self.serve(lambda *a: ok(atom([], 450)))
+        with self.assertRaises(RuntimeError):
+            arxiv.fetch_window("cs.CL", date(2026, 10, 1), date(2026, 10, 8))
+
+    def test_plan(self):
+        self.assertEqual(len(arxiv.plan("backfill", date(2026, 1, 1), date(2026, 1, 15))), 2 * len(config.ARXIV_CATEGORIES))
+        self.assertEqual(len(arxiv.plan("daily", date(2026, 1, 1), date(2026, 1, 4))), len(config.ARXIV_CATEGORIES))
+
+
+class HackerNewsTests(HttpTestCase):
+    def test_filters_non_ai_and_splits_big_ranges(self):
+        def handler(url, params, *_):
+            parts = params["numericFilters"].split(",")
+            a = int(parts[0].split(">=")[1]); b = int(parts[1].split("<")[1])
+            hits = [] if b - a > 43200 else [
+                {"objectID": f"{a}1", "title": "Show HN: my LLM tool", "url": "http://x", "created_at_i": a + 5, "points": 50, "num_comments": 3},
+                {"objectID": f"{a}2", "title": "Gardening tips", "url": "http://y", "created_at_i": a + 6, "points": 99, "num_comments": 1}]
+            return ok({"nbHits": 1500 if b - a > 43200 else 2, "hits": hits})
+        self.serve(handler)
+        items, stats = hackernews.fetch_window(date(2026, 10, 1), date(2026, 10, 2))
+        self.assertEqual(len(items), 2)  # one AI story in each half-day
+        self.assertEqual((stats["candidates"], stats["kept"]), (4, 2))
+        self.assertEqual(items[0]["metrics"], {"points": 50, "comments": 3})
+        self.assertEqual(items[0]["extra"]["discussion_url"].split("=")[0], "https://news.ycombinator.com/item?id")
+
+    def test_plan_is_daily(self):
+        self.assertEqual(len(hackernews.plan("daily", date(2026, 10, 1), date(2026, 10, 8))), 7)
+
+
+class GitHubTests(HttpTestCase):
+    @staticmethod
+    def repo(n):
+        return {"full_name": f"o/r{n}", "html_url": f"https://github.com/o/r{n}", "description": "d",
+                "created_at": "2026-10-01T00:00:00Z", "pushed_at": "2026-10-02T00:00:00Z", "topics": ["llm"],
+                "stargazers_count": n, "forks_count": 1, "open_issues_count": 0, "language": "Python"}
+
+    def test_splits_when_over_1000_and_paginates(self):
+        def handler(url, params, *_):
+            rng = params["q"].split("created:")[1]
+            a, b = rng.split("..")
+            from datetime import datetime
+            span = (datetime.fromisoformat(b.replace("Z", "")) - datetime.fromisoformat(a.replace("Z", ""))).days
+            if span >= 3:
+                return ok({"total_count": 1500, "items": [self.repo(1)]})
+            page = params["page"]
+            rows = [self.repo(100 * page + k) for k in range(100 if page == 1 else 50)]
+            return ok({"total_count": 150, "incomplete_results": False, "items": rows})
+        self.serve(handler)
+        os.environ["GITHUB_TOKEN"] = "t"
+        items, meta = github.fetch_window("llm", date(2026, 10, 1), date(2026, 10, 8))
+        self.assertGreater(meta["requests"], 4)
+        self.assertEqual(len(items) % 150, 0)
+        self.assertEqual(items[0]["metrics"]["forks"], 1)
+        self.assertTrue(meta["authenticated"])
+
+    def test_query_has_topic_and_exclusive_end(self):
+        fake = self.serve(lambda *a: ok({"total_count": 0, "items": []}))
+        github.fetch_window("rag", date(2026, 10, 1), date(2026, 10, 8))
+        q = fake.calls[0][1]["q"]
+        self.assertIn("topic:rag", q)
+        self.assertIn("created:2026-10-01T00:00:00Z..2026-10-07T23:59:59Z", q)
+
+    def test_slower_without_token(self):
+        self.assertGreater(github._interval(), 5)
+        os.environ["GITHUB_TOKEN"] = "t"
+        self.assertLess(github._interval(), 3)
+
+
+class HuggingFaceTests(HttpTestCase):
+    @staticmethod
+    def row(i, created, likes=5, downloads=0):
+        return {"id": f"org/m{i}", "createdAt": created, "likes": likes, "downloads": downloads, "tags": ["x"], "pipeline_tag": "text-generation"}
+
+    def handler(self, url, params, *_):
+        if params:  # first page
+            return ok([self.row(1, "2026-10-30T10:00:00Z"), self.row(2, "2026-10-29T10:00:00Z", likes=0, downloads=0)],
+                      {"link": '<https://huggingface.co/api/models?cursor=abc>; rel="next"'})
+        return ok([self.row(3, "2026-10-28T10:00:00Z", likes=0, downloads=900), self.row(4, "2026-10-01T10:00:00Z")])
+
+    def test_walks_pages_until_start_and_filters_notable(self):
+        fake = self.serve(self.handler)
+        items, stats = huggingface.fetch_new("models", date(2026, 10, 20), date(2026, 11, 1), notable_only=True, cap=None)
+        self.assertEqual([i["item_id"] for i in items], ["org/m1", "org/m3"])  # m2 has no traction, m4 is too old
+        self.assertEqual(stats["requests"], 2)
+        self.assertEqual(items[0]["url"], "https://huggingface.co/org/m1")
+
+    def test_daily_keeps_everything_new_and_respects_cap(self):
+        self.serve(self.handler)
+        items, stats = huggingface.fetch_new("models", date(2026, 10, 20), date(2026, 11, 1), notable_only=False, cap=2)
+        self.assertEqual(len(items), 2)
+        self.assertTrue(stats["capped"])
+
+    def test_falls_back_when_expand_rejected(self):
+        def handler(url, params, *_):
+            if "expand[]" in params:
+                return common.HttpError(400, url)
+            return ok([self.row(1, "2026-10-30T10:00:00Z")])
+        self.serve(handler)
+        items, stats = huggingface.fetch_new("datasets", date(2026, 10, 20), date(2026, 11, 1), notable_only=False, cap=None)
+        self.assertEqual((len(items), stats["expand"]), (1, False))
+        self.assertEqual(items[0]["kind"], "dataset")
+        self.assertTrue(items[0]["url"].startswith("https://huggingface.co/datasets/"))
+
+    def test_trending_has_rank(self):
+        self.serve(lambda *a: ok([self.row(i, "2026-10-30T10:00:00Z") for i in range(5)]))
+        items, _ = huggingface.fetch_trending("spaces")
+        self.assertEqual([i["extra"]["trending_rank"] for i in items][:3], [1, 2, 3])
+
+    def test_daily_papers(self):
+        self.serve(lambda *a: ok([{"paper": {"id": "2610.00001", "title": "P", "summary": "S", "publishedAt": "2026-10-30T01:00:00.000Z", "upvotes": 12}, "numComments": 2},
+                                  {"nothing": 1}]))
+        items, _ = huggingface.fetch_papers(date(2026, 10, 30))
+        self.assertEqual((len(items), items[0]["metrics"]), (1, {"upvotes": 12, "comments": 2}))
+
+    def test_plan_shapes(self):
+        back = huggingface.plan("backfill", date(2026, 1, 1), date(2026, 1, 11))
+        self.assertEqual(len(back), 3 + 10)  # three kinds + one papers chunk per day
+        daily = huggingface.plan("daily", date(2026, 10, 30), date(2026, 11, 2))
+        self.assertEqual(len(daily), 3 * 2 + 3)
+
+
+class BlueskyTests(HttpTestCase):
+    @staticmethod
+    def post(n, reply=False):
+        rec = {"text": f"post {n} about LLMs", "createdAt": "2026-10-30T10:00:00.000Z", "langs": ["en"]}
+        if reply:
+            rec["reply"] = {"parent": {}}
+        return {"uri": f"at://did:plc:abc/app.bsky.feed.post/r{n}", "record": rec, "likeCount": n, "repostCount": 0,
+                "replyCount": 0, "quoteCount": 1, "author": {"handle": "someone.bsky.social", "displayName": "Someone"}}
+
+    def test_parse_skips_replies_and_drops_author(self):
+        stats = {}
+        items = bluesky.parse_posts([self.post(1), self.post(2, reply=True)], "obs", "LLM", stats)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(stats["replies_skipped"], 1)
+        blob = str(items[0])
+        self.assertNotIn("someone", blob)
+        self.assertEqual(items[0]["url"], "https://bsky.app/profile/did:plc:abc/post/r1")
+
+    def test_follows_cursor(self):
+        def handler(url, params, *_):
+            if params.get("cursor") == "c2":
+                return ok({"posts": [self.post(3)]})
+            return ok({"posts": [self.post(1), self.post(2)], "cursor": "c2"})
+        fake = self.serve(handler)
+        items, stats = bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
+        self.assertEqual((len(items), stats["requests"]), (3, 2))
+        self.assertEqual(fake.calls[0][1]["since"], "2026-10-30T00:00:00Z")
+        self.assertEqual(fake.calls[0][1]["until"], "2026-10-31T00:00:00Z")
+        self.assertTrue(fake.calls[0][0].startswith(bluesky.PUBLIC_HOST))
+
+    def test_cap(self):
+        self.serve(lambda *a: ok({"posts": [self.post(i) for i in range(5)], "cursor": "more"}))
+        with mock.patch.object(config, "BSKY_CAP_PER_WINDOW", 3):
+            items, stats = bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
+        self.assertEqual((len(items), stats["capped"]), (3, True))
+
+    def test_halves_the_window_when_server_keeps_failing(self):
+        def handler(url, params, *_):
+            if params["since"] == "2026-10-30T00:00:00Z" and params["until"] == "2026-10-31T00:00:00Z":
+                return common.HttpError(502, url)  # the whole-day request always fails
+            return ok({"posts": [self.post(int(params["since"][11:13]) + 1)]})
+        fake = self.serve(handler)
+        items, stats = bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
+        self.assertTrue(stats["split_after_server_error"])
+        self.assertEqual(len(items), 2)
+        self.assertEqual([c[1]["since"][11:13] for c in fake.calls[-2:]], ["00", "12"])
+        self.assertNotIn("unavailable_slices", stats)
+
+    def test_broken_sliver_is_recorded_not_fatal(self):
+        def handler(url, params, *_):
+            hour = int(params["since"][11:13])
+            whole_day = params["until"] == "2026-10-31T00:00:00Z" and hour == 0
+            if whole_day or params["since"] == "2026-10-30T12:00:00Z":  # a broken sliver starting at 12:00
+                return common.HttpError(502, url)
+            return ok({"posts": [self.post(hour * 100 + int(params["since"][14:16]) + 1)]})
+        self.serve(handler)
+        items, stats = bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
+        self.assertEqual(len(stats["unavailable_slices"]), 1)
+        self.assertTrue(stats["unavailable_slices"][0].startswith("2026-10-30T12:00:00Z.."))
+        self.assertGreaterEqual(len(items), 1)  # the rest of the day is kept
+
+    def test_client_errors_are_not_split(self):
+        self.serve(lambda url, *a: common.HttpError(400, url))
+        with self.assertRaises(common.HttpError):
+            bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
+
+    def test_unauthenticated_403_aborts_with_hint(self):
+        self.serve(lambda url, *a: common.HttpError(403, url))
+        with self.assertRaises(AbortSource) as ctx:
+            bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
+        self.assertIn("BSKY_APP_PASSWORD", str(ctx.exception))
+
+    def test_logs_in_and_refreshes_expired_token(self):
+        os.environ.update(BSKY_IDENTIFIER="me.bsky.social", BSKY_APP_PASSWORD="app-pass")
+        tokens = iter(["t1", "t2"])
+        seen = []
+        def handler(url, params, headers, method, body):
+            if url.endswith("createSession"):
+                self.assertEqual(body["identifier"], "me.bsky.social")
+                return ok({"accessJwt": next(tokens)})
+            seen.append(headers["Authorization"])
+            if headers["Authorization"] == "Bearer t1":
+                return common.HttpError(400, url)  # ExpiredToken
+            return ok({"posts": [self.post(1)]})
+        self.serve(handler)
+        items, _ = bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
+        self.assertEqual((len(items), seen), (1, ["Bearer t1", "Bearer t2"]))
+
+    def test_plan_is_query_times_day(self):
+        self.assertEqual(len(bluesky.plan("daily", date(2026, 10, 30), date(2026, 11, 1))), 2 * len(config.BSKY_QUERIES))
+
+
+if __name__ == "__main__":
+    unittest.main()

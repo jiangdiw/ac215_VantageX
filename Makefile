@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-api lock sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-collect test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -22,11 +22,16 @@ test-api:
 test-crawl:
 	cd src/crawl && uv run python -m unittest discover -s tests -t . -v
 
+# collect tests use only the standard library (no environment needed)
+test-collect:
+	cd src/collect && python3 -m unittest discover -b -s . -t . -p "test_*.py"
+
 # Create/refresh uv.lock for each container (commit the lock files)
 lock:
 	cd src/ingest && uv lock
 	cd src/retrieve && uv lock
 	cd src/crawl && uv lock
+	cd src/collect && uv lock
 	cd src/api && uv lock
 
 sync-embedder:
@@ -49,6 +54,38 @@ crawl:
 		(echo "usage: make crawl SNAPSHOT=<name> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD [ACCOUNTS=$(ACCOUNTS)] [CAP=$(CAP)]"; exit 1)
 	docker compose run --rm crawl backfill \
 		--accounts /$(ACCOUNTS) --since $(SINCE) --until $(UNTIL) --cap $(CAP) --snapshot $(SNAPSHOT)
+
+# --- Trend data collection (src/collect; see src/collect/README.md) ---
+# Needs GITHUB_TOKEN (and BSKY_IDENTIFIER / BSKY_APP_PASSWORD for Bluesky) in your shell or a git-ignored .env.
+# Extra flags go in ARGS, e.g.  make collect-backfill ARGS="--source arxiv --since 2025-11-01"
+collect-backfill:
+	docker compose run --rm collect backfill $(ARGS)
+
+collect-daily:
+	docker compose run --rm collect daily $(ARGS)
+
+# Weekly: write a new immutable data version (data/trends_store/frozen/<snapshot>/)
+collect-freeze:
+	docker compose run --rm collect freeze $(ARGS)
+
+collect-check:
+	docker compose run --rm collect check $(ARGS)
+
+# Track one frozen version with DVC (this pins it in git). Example:
+#   make trends-push SNAPSHOT=20261108 FROM=cloud    # a weekly version made by the cloud job
+#   make trends-push SNAPSHOT=20261102               # a version in the local data/trends_store
+trends-push:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-push SNAPSHOT=<name>"; exit 1)
+	if [ "$(FROM)" = "cloud" ]; then \
+		mkdir -p data/trends && gcloud storage cp -r gs://vantagex-ac215-data/trends/frozen/$(SNAPSHOT) data/trends/; \
+	else \
+		docker compose run --rm collect export --snapshot $(SNAPSHOT) --dest /data/trends/$(SNAPSHOT); \
+	fi
+	dvc add data/trends/$(SNAPSHOT)
+	mv data/trends/$(SNAPSHOT).dvc data/trends-$(SNAPSHOT).dvc
+	sed -i.bak "s#path: '\{0,1\}$(SNAPSHOT)'\{0,1\}\$$#path: trends/$(SNAPSHOT)#" data/trends-$(SNAPSHOT).dvc && rm data/trends-$(SNAPSHOT).dvc.bak
+	dvc push data/trends-$(SNAPSHOT).dvc
+	@echo "Next: add a row to data/DATA_VERSION.md, then git add data/trends-$(SNAPSHOT).dvc && git commit"
 
 # Track one snapshot: hash data/raw/<snap> and data/canonical/<snap>, move the pointers to data/,
 # then upload. Example: make data-push SNAPSHOT=20261029-bluesky-api

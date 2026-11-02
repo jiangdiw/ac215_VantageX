@@ -1,0 +1,59 @@
+import contextlib
+import io
+import tempfile
+import unittest
+from datetime import date
+from unittest import mock
+
+from collect import cli, common
+from tests.helpers import HttpTestCase, ok
+
+
+class CliEndToEnd(HttpTestCase):
+    """backfill -> daily -> freeze -> check -> export through the real command line, with a fake Hacker News."""
+
+    def setUp(self):
+        super().setUp()
+
+        def handler(url, params, *_):
+            lo = int(params["numericFilters"].split(",")[0].split(">=")[1])
+            return ok({"nbHits": 1, "hits": [{"objectID": str(lo), "title": "New LLM release", "url": "http://x",
+                                               "created_at_i": lo + 60, "points": 40, "num_comments": 2}]})
+        self.fake = self.serve(handler)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def calls(self):
+        return self.fake.calls
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["--store", self.tmp.name, *argv])
+        return code, out.getvalue()
+
+    def test_full_cycle(self):
+        with mock.patch.object(common, "utcnow", lambda: common.datetime(2026, 11, 2, 6, tzinfo=common.UTC)):
+            code, _ = self.run_cli("backfill", "--source", "hackernews", "--since", "2026-10-28", "--until", "2026-10-31")
+            self.assertEqual(code, 0)
+            code, _ = self.run_cli("daily", "--source", "hackernews", "--date", "2026-11-01")
+            self.assertEqual(code, 0)
+            # re-running the backfill does no new work
+            before = len(self.calls())
+            self.run_cli("backfill", "--source", "hackernews", "--since", "2026-10-28", "--until", "2026-10-31")
+            self.assertEqual(len(self.calls()), before)
+            code, out = self.run_cli("freeze", "--source", "hackernews", "--cutoff", "2026-11-01")
+            self.assertEqual(code, 0)
+            self.assertIn("DATA_VERSION.md", out)
+            code, out = self.run_cli("export", "--snapshot", "20261101", "--dest", self.tmp.name + "/export")
+            self.assertEqual(code, 0)
+            self.assertIn("hackernews.jsonl.gz", out)
+
+    def test_parser_defaults(self):
+        args = cli.build_parser().parse_args(["backfill"])
+        self.assertIsNone(args.since)
+        self.assertEqual(sorted(cli.PLANNERS), ["arxiv", "bluesky", "github", "hackernews", "huggingface"])
+
+
+if __name__ == "__main__":
+    unittest.main()

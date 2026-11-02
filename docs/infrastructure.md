@@ -84,6 +84,11 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft`, `/materials` | Live |
 | Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
 | Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
+| Service account | `vantagex-collect@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend-data collector jobs; object admin on `gs://vantagex-ac215-data` limited to the `trends/` prefix (IAM condition), reads its three secrets | Live |
+| Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs | Live |
+| Cloud Run jobs | `collect-daily`, `collect-freeze`, `collect-check`, `collect-backfill` | us-central1 | Trend data collection from arXiv, Hacker News, GitHub, Hugging Face, Bluesky; image `collect:latest` (`src/collect`) | Live |
+| Cloud Scheduler | `collect-daily-trigger` (05:17 UTC), `collect-freeze-trigger` (Sun 09:47 UTC), `collect-check-trigger` (11:23 UTC) | us-central1 | Starts the jobs above | Live |
+| GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`) | Live |
 
 ### Secret Manager (all replicated in us-central1 only, per the harvard.edu location policy)
 
@@ -95,6 +100,9 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | `vantagex-google-client-id` | Google OAuth client id | `vantagex-web` |
 | `vantagex-google-client-secret` | Google OAuth client secret | `vantagex-web` |
 | `vantagex-anthropic-api-key` | Claude API key for drafting | `vantagex-api` (VM `.env`, read at boot) |
+| `vantagex-github-token` | GitHub fine-grained token (public repositories, read-only); has an expiry date | `vantagex-collect` |
+| `vantagex-bsky-identifier` | Bluesky handle used for search | `vantagex-collect` |
+| `vantagex-bsky-app-password` | Bluesky app password (revocable) | `vantagex-collect` |
 
 Read a value (Owners only): `gcloud secrets versions access latest --secret=<name>`.
 Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-file=-`.

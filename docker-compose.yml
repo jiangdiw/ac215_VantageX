@@ -53,6 +53,21 @@ services:
     volumes:
       - ./data:/data
 
+  # Trend data collection (arXiv, Hacker News, GitHub, Hugging Face, Bluesky). Not part of `make run`.
+  #   make collect-daily | collect-backfill | collect-freeze | collect-check   (see src/collect/README.md)
+  collect:
+    build: ./src/collect
+    profiles: ["collect"]
+    environment:
+      COLLECT_STORE: ${COLLECT_STORE:-/data/trends_store}
+      COLLECT_CONTACT: ${COLLECT_CONTACT:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      BSKY_IDENTIFIER: ${BSKY_IDENTIFIER:-}
+      BSKY_APP_PASSWORD: ${BSKY_APP_PASSWORD:-}
+      GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}
+    volumes:
+      - ./data:/data
+
 volumes:
   chroma_data:
   hf_cache:

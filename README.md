@@ -1,50 +1,61 @@
 # VantageX
 
-AC215 (Harvard, Fall 2026) course project. VantageX helps AI researchers write social media research posts that land with their own community: Claude drafts candidate posts, and a ranker trained on real engagement data from peer accounts in the same niche picks the strongest ones and shows similar past posts as evidence.
+AC215 (Harvard, Fall 2026) course project. VantageX helps AI researchers write social media research posts that land with their own community. It watches what is trending across arXiv, Hacker News, GitHub, Hugging Face and Bluesky, shows similar past posts from peer accounts as evidence, and Claude drafts posts grounded in both.
 
-The core is our own data and model, not API calls: a versioned dataset of (post, engagement) pairs from the niche, a retrieval index over it, and a Niche Resonance Ranker trained on that dataset.
+The core is our own data and model, not API calls: a weekly versioned trend dataset collected from five platforms, a versioned snapshot of peer posts with a retrieval index over it, and a trend model trained on the frozen trend data (in progress).
+
+**What "trend" means here.** The radar flags topics that are hot right now across the platforms, and topics that are rising on GitHub or Hugging Face but are not yet visible on Bluesky. It does not try to predict the next hot topic before it appears: our exploration ([experiments/trend_exploration](experiments/trend_exploration/README.md)) found that prediction unreliable. Bluesky also serves as the place to look up a word and see related posts to imitate when drafting.
 
 ## Milestones
 
 | Milestone | Scope | Status | Docs |
 |---|---|---|---|
 | MS1 | Proposal and mock-up | Submitted | — |
-| MS2 | Crawl, cleaning, labels, DVC, RAG index, retrieval example, app skeleton | In progress (due 10/20) | [docs/ms2](docs/ms2/README.md) |
-| MS3 | Ranker training (Vertex AI + W&B), scoring API, deployment | Planned | — |
+| MS2 | Crawl, cleaning, labels, DVC, RAG index, retrieval example, app skeleton | Submitted (due 10/20) | [docs/ms2](docs/ms2/README.md) |
+| MS3 | Trend data collection (done), trend model (Vertex AI + W&B), trend API, serverless deployment, pipeline, monitoring | In progress (due 11/12) | [src/collect](src/collect/README.md) |
 | MS4 | Full-stack app, CI, tests | Planned | — |
 | MS5 | Cloud deployment and scaling | Planned | — |
 
 ## Architecture
 
+Two data pipelines feed the app. The left one (peer posts) powers retrieval; the right one (trend data) feeds the trend model. They share only the GCP project, the bucket and the DVC remote.
+
 ```
- Bluesky public API ──> crawl ──> raw posts (private GCS bucket, versioned with DVC)
-                                    │
-                                    v
-                ingest: clean -> engagement label -> chunk -> embed
-                                    │
-                                    v
-                         ChromaDB (peer-post index)
-                          │                    │
-                          v                    v
-            retrieve: similar posts + knn   ranker training (MS3)
-                          │                    │
-                          v                    v
-                 app backend + UI  <── scoring API (MS3)
+ Bluesky public API (50 accounts)                  arXiv · Hacker News · GitHub · Hugging Face · Bluesky
+ │                                                 │
+ v                                                 v
+ crawl (post.v2 schema)                            collect (Cloud Run Jobs: daily; 12-month backfill)
+ │ DVC snapshot                                    │ raw files in gs://…/trends/raw
+ v                                                 v
+ ingest (clean, label, chunk, embed)               freeze (weekly: deduplicated, immutable data version)
+ │                                                 │ gs://…/trends/frozen/<date> + DVC pointer
+ v                                                 v
+ ChromaDB (peer-post index)                        trend model (MS3: Vertex AI + W&B, per data version)
+ │                                                 │
+ v                                                 v
+ retrieve (similar posts + knn)                    trend API (MS3)
+ │                                                 │
+ └────────────────────────┬────────────────────────┘
+                          v
+    ML API (FastAPI) + app backend + UI (Next.js)
                           ^
-                 Claude drafts candidate posts
+ Claude drafts, grounded in a trend and similar peer posts
 ```
 
 | Component | Folder | Status |
 |---|---|---|
 | Crawl (Bluesky public API, `post.v2` schema, source adapters) | `src/crawl/` | Bluesky crawler and snapshot CLI done |
-| Ingest (clean, label, chunk, embed, index) | `src/ingest/` | Runs on sample data locally and on the pilot snapshot on VM `vantagex-ml` |
+| Ingest (clean, label, chunk, embed, index) | `src/ingest/` | Runs on sample data locally and on the Bluesky snapshot on VM `vantagex-ml` |
 | Retrieve (top-k + knn feature) | `src/retrieve/` | Runs on sample data |
-| Data versioning | `.dvc/`, GCS bucket | Snapshot `20261029-bluesky-api` (50 accounts, 1,839 posts) pushed and pull-verified; X pilot removed |
+| Trend data collection (arXiv, Hacker News, GitHub, Hugging Face, Bluesky; 12-month backfill, daily refresh, weekly versions) | `src/collect/` | Live: Cloud Run Jobs + Scheduler; first data version `20261102` (see [src/collect/README.md](src/collect/README.md)) |
+| Data versioning | `.dvc/`, GCS bucket | Peer-post snapshot `20261029-bluesky-api` (50 accounts, 1,839 posts) and trend data version `20261102` pushed; X pilot removed |
+| Trend model and trend API | — | MS3: signals and model trained on the frozen trend data versions (Vertex AI + W&B), served by a documented, tested API |
 | Web app (Next.js) | `src/frontend/` | Live on Cloud Run: https://vantagex-web-977384219102.us-central1.run.app (email + demo sign-in; Google once the OAuth client exists), retrieval and drafting |
 | App database | Cloud SQL `vantagex-db` (Postgres 17, Drizzle) | Live: users, sessions, profiles, retrieval and draft runs |
-| ML API (FastAPI) | `src/api/` | Live on VM `vantagex-ml`: `/retrieve`, `/draft` (Claude, mock without key), `/materials`; `/score` in MS3 |
+| ML API (FastAPI) | `src/api/` | Live on VM `vantagex-ml`: `/retrieve`, `/draft` (Claude, mock without key), `/materials`; trend endpoint in MS3 |
 | Vector DB | ChromaDB on VM `vantagex-ml` (local: `docker-compose.yml`) | Live: peer index (Bluesky snapshot) + personal index (user material) |
-| Ranker, scoring API | — | MS3 |
+
+Trend data does not go through Chroma: `src/collect` writes to `gs://vantagex-ac215-data/trends/` every day and freezes a new data version every week; the trend model reads a frozen version (`data/trends-<snapshot>.dvc` or `gs://…/trends/frozen/`) and records which one it used.
 
 Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructure.md). The MS2 pipeline diagram and details are in [docs/ms2](docs/ms2/README.md).
 
@@ -54,6 +65,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 .
 ├── src/                    # one folder per service; each has its own pyproject.toml (+ Dockerfile, uv.lock)
 │   ├── api/                # FastAPI ML service: retrieval, personal index, grounded drafting (Claude)
+│   ├── collect/            # trend data: 5 platforms, backfill + daily + weekly frozen versions (see src/collect/README.md)
 │   ├── crawl/              # Bluesky crawler, canonical post.v2 schema, source adapters (see src/crawl/README.md)
 │   ├── frontend/           # Next.js web app: workspace UI, sign-in, retrieval (see src/frontend/README.md)
 │   ├── ingest/             # container: clean -> label -> chunk -> embed -> upsert into Chroma
@@ -61,6 +73,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 ├── data/
 │   ├── accounts/           # account lists + account.v1 annotations (in git)
 │   ├── raw/, canonical/    # crawl snapshots (DVC -> GCS only, never in git)
+│   ├── trends/             # frozen trend data versions (DVC -> GCS only; pointers data/trends-<snapshot>.dvc)
 │   ├── sample/             # small synthetic sample used by the default run
 │   └── DATA_VERSION.md     # snapshots and which data version each container uses
 ├── docs/
@@ -75,7 +88,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 ├── outputs/                # run outputs (git-ignored)
 ├── .dvc/                   # DVC config (remote: gs://vantagex-ac215-data/dvc_store)
 ├── docker-compose.yml      # chroma + ingest + retrieve
-├── deploy/                 # Cloud Run env files; vm/ = compose, boot script, snapshot loader for vantagex-ml
+├── deploy/                 # Cloud Run env files; vm/ = compose, boot script, snapshot loader for vantagex-ml; collect/ = deploy script for the collector jobs
 ├── Makefile                # run / test / crawl / data / lock targets
 ├── CLAUDE.md               # rules and commands for coding agents
 └── .env.example            # config template; copy to .env
@@ -104,6 +117,9 @@ make run                    # build, start Chroma, ingest sample data, print the
 | `make lock` | Refresh `uv.lock` for each container after changing `pyproject.toml` |
 | `make clean` | Stop services and delete the Chroma volume |
 | `make crawl SNAPSHOT=... SINCE=... UNTIL=...` | Crawl Bluesky accounts into a new data snapshot (no credentials needed) |
+| `make collect-daily` / `collect-backfill` / `collect-freeze` / `collect-check` | Trend data collection (local Docker; the cloud jobs do the same on a schedule) |
+| `make trends-push SNAPSHOT=... [FROM=cloud]` | Pin a frozen trend data version in git with DVC |
+| `make test-collect` | Run the collector's offline tests (standard library only) |
 | `make data-push` / `make data-pull` | Upload a snapshot to GCS with DVC / download the current data version |
 | `make frontend-install` / `frontend-dev` / `frontend-test` / `frontend-build` | Web app: install, dev server (port 3000), tests + lint, production build |
 
