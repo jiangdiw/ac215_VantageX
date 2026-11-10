@@ -94,7 +94,7 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | Service account | `vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of Cloud Run `vantagex-trend-api` | Live |
 | Vertex AI custom jobs | `trends-train-<snapshot>-<time>` | us-central1 | One-off training run: features (+5 null versions) → train (gate, W&B) → score; image `trends:<git sha>`, e2-standard-8, no GPU | Created per run |
 | Vertex AI pipeline | `vantagex-trends` runs `trends-<snapshot>-<time>` | us-central1 | features ×6 → train (gate) → score → publish `trends/serving/latest/trends.json`; definition `src/trends/vertex/pipeline.py` | Created per run |
-| Cloud Run service | `vantagex-trend-api` | us-central1 | Trend API (`src/trend_api`): `/health`, `/meta`, `/trends`, `/trends/{name}`; public, read-only, 0–2 instances, 1 vCPU / 512 MiB | Pending |
+| Cloud Run service | `vantagex-trend-api` · **https://vantagex-trend-api-977384219102.us-central1.run.app** | us-central1 | Trend API (`src/trend_api`): `/health`, `/meta`, `/trends`, `/trends/{name}`, `/docs`; image `trend-api:<git sha>`; public (`allUsers` invoker), read-only, 0–2 instances, 1 vCPU / 512 MiB; reads `trends/serving/latest/trends.json` | Live |
 
 ### Secret Manager (all replicated in us-central1 only, per the harvard.edu location policy)
 
@@ -136,7 +136,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | chroma | upstream `chromadb/chroma:1.0.0` | — | VM `vantagex-ml` (compose service `chroma`, data in `/var/lib/vantagex/chroma`, port 8000 bound to localhost) → GKE + PVC (MS5) | Live |
 | postgres | managed, **no container in the cloud** | — | Cloud SQL `vantagex-db` (local alternative: `postgres:16` via `DATABASE_URL`) | Live |
 | trends | `src/trends/Dockerfile` (context `src/`, `src/trends/cloudbuild.yaml`) | `…/vantagex/trends:<git sha>` and `:latest` | Vertex AI custom job / pipeline steps (`python -m trends …`) | Live |
-| trend-api | `src/trend_api/Dockerfile` | `…/vantagex/trend-api:<git sha>` | Cloud Run `vantagex-trend-api` | Pending |
+| trend-api | `src/trend_api/Dockerfile` | `…/vantagex/trend-api:<git sha>` | Cloud Run `vantagex-trend-api` | Live |
 
 ## Database (Cloud SQL)
 

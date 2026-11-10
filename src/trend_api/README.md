@@ -17,6 +17,10 @@ broken new file is ignored and the last good one keeps being served).
 
 No item text is served: only names, counts and scores.
 
+**Live:** https://vantagex-trend-api-977384219102.us-central1.run.app (interactive docs: https://vantagex-trend-api-977384219102.us-central1.run.app/docs). Deployed with `make trend-api-image && make trend-api-deploy`
+(Cloud Run `vantagex-trend-api`, see [docs/infrastructure.md](../../docs/infrastructure.md)); it serves the scores the
+Vertex AI pipeline publishes to `gs://vantagex-ac215-data/trends/serving/latest/trends.json`.
+
 ## Endpoints
 
 | Method and path | What it returns |
@@ -34,13 +38,13 @@ Fields of an entry: `rank` (among all detections, so ranks in the `lasting` view
 `lasting_score` ranks names; it is not a calibrated probability. On held-out weeks about 13% of each week's
 top-5 names lasted vs a 10% base rate (`/meta` has the numbers).
 
-### Example calls (local, data version 20261102)
+### Example calls (data version 20261102; locally use http://localhost:8081)
 
 ```bash
-curl localhost:8081/health
+curl https://vantagex-trend-api-977384219102.us-central1.run.app/health
 # {"status":"ok","as_of_week":"2026-11-02","data_version":"20261102","model_version":"lasting.v1","items":359,"detail":null}
 
-curl "localhost:8081/trends?limit=2"
+curl "https://vantagex-trend-api-977384219102.us-central1.run.app/trends?limit=2"
 # {"as_of_week":"2026-11-02","view":"lasting","total":345,"items":[
 #   {"rank":1,"name":"qwen3.8","display":"Qwen3.8","source":"arxiv","detected_week":"2026-08-31","weeks_ago":9,
 #    "lasting_score":0.9174,"burst_z":..., "n_sources_last_4_weeks":5,
@@ -48,9 +52,9 @@ curl "localhost:8081/trends?limit=2"
 #    "reasons":[{"feature":"log_cross_hackernews","label":"many Hacker News mentions in the last 4 weeks","effect":"raises",...}, ...]},
 #   {"rank":2,"name":"minimax-h3","display":"MiniMax-H3",...}]}
 
-curl "localhost:8081/trends?view=new&source=github&limit=3"
-curl localhost:8081/trends/Qwen3.8
-curl localhost:8081/meta
+curl "https://vantagex-trend-api-977384219102.us-central1.run.app/trends?view=new&source=github&limit=3"
+curl https://vantagex-trend-api-977384219102.us-central1.run.app/trends/Qwen3.8
+curl https://vantagex-trend-api-977384219102.us-central1.run.app/meta
 ```
 
 ## Run and test
