@@ -1,6 +1,6 @@
-# trends: features and labels for the trend model
+# trends: the trend model (features, labels, training)
 
-Turns one frozen trend data version (from [`src/collect`](../collect/README.md)) into the training table of the trend model: one row per **name that just surfaced**, its features, and a **lasting vs spike** label. MS3 workstream 2. The model itself (workstream 3) reads this table.
+Turns one frozen trend data version (from [`src/collect`](../collect/README.md)) into the training table of the trend model: one row per **name that just surfaced**, its features, and a **lasting vs spike** label (MS3 workstream 2), then trains and evaluates the model on it with Weights & Biases tracking (workstream 3).
 
 Why names and this label: the trend exploration ([experiments/trend_exploration](../../experiments/trend_exploration/README.md), sections 2.4, 2.5 and 5) found that new names (o1, DeepSeek-R1, GRPO, MCP) are caught 0–2 weeks after they appear, that predicting a hit before it appears is not possible, that clustered topics do not predict, and that the MS3 plan's "doubles within 2 weeks" label scores higher on random data than on real data. So the model answers: **a name has just surfaced; will it keep getting attention, or is it a one-off spike?**
 
@@ -44,11 +44,14 @@ Stars, likes, downloads and points are **not** features: the data version stores
 
 ```bash
 dvc pull data/trends-20261102.dvc               # once
-make trends-features SNAPSHOT=20261102           # ~3 minutes: features + features-null
+make trends-features SNAPSHOT=20261102           # ~4 minutes: features + 5 null versions (features-null0..4)
+make trends-train SNAPSHOT=20261102              # ~1 minute: evaluation, gate, final model, W&B run
 make test-trends                                 # synthetic tests, incl. "features never read the future"
 ```
 
-Settings (`trends/config.py`) can be overridden, e.g. `make trends-features SNAPSHOT=20261102 ARGS="--top-k 50"`. Every setting, the data version, the cleaning applied, row counts per filter step and the git commit are written to `data_card.json`.
+W&B: put `WANDB_API_KEY` (and `WANDB_ENTITY` for a team) in your shell or the git-ignored `.env`; without a key the run is recorded offline under `outputs/wandb/` and can be uploaded later with `wandb sync outputs/wandb/wandb/offline-run-*`. `--no-track` turns tracking off. `make trends-train` exits with status 3 when the gate fails, so a pipeline can stop there.
+
+Settings (`trends/config.py`, `trends/train.py: TrainParams`) can be overridden, e.g. `make trends-features SNAPSHOT=20261102 ARGS="--top-k 50"` or `make trends-train SNAPSHOT=20261102 ARGS="--feature-set all"`. Every setting, the data version, the cleaning applied, row counts per filter step and the git commit are written to `data_card.json` and `metrics.json`.
 
 ## First run: data version 20261102
 
@@ -68,3 +71,46 @@ Settings (`trends/config.py`) can be overridden, e.g. `make trends-features SNAP
 **Label robustness**: with 0.3 or 0.7 instead of 0.5 the positive rate is 19.6% or 9.1%, and 95% of labels stay the same.
 
 **Name quality** (random sample of 80 candidates, judged by hand): about two thirds are names of specific things (Qwen3-VL, HunyuanVideo, TabArena, ComfyUI, KiCad, DeepSeek-V4.1). Noise by source: arXiv about half generic technical acronyms (ELBO, FDR, ANOVA, CUSUM); GitHub a few generic terms (P2P, PPT); Hugging Face mostly real models, but fine-tune variants are not always merged into their family (`Qwen3.8-27B-Uncensored` next to `Qwen3.8`) and some template clones remain (`Annoy-PyEdu-Rs`). A name-category feature from a small local LLM (model, method, dataset/benchmark, tool, company, event, generic term) is planned to separate these.
+
+## Model (workstream 3)
+
+`python -m trends train` writes `outputs/trends/<snapshot>/model/`: `model.joblib` (final model + feature list + gate), `metrics.json`, `model_card.md`, `oof_predictions.csv` (test-block predictions of every scorer) and `feature_weights_logreg.csv`; the same go to W&B (config, metrics, tables, model artifact).
+
+| Step | Detail |
+|---|---|
+| Split | Rolling origin over time, 4-week test blocks. Training rows for a block starting at week T are candidates whose label window ended before T (12-week embargo), so no training label looks into the test period |
+| Scorers | logistic regression and gradient boosting (class-balanced) on the chosen feature set; logistic regression on all features (comparison); baselines: burst score, growth rate (recent vs earlier share), cross-platform count, random |
+| Metrics | pooled out-of-fold ROC-AUC with bootstrap 95% CI and a permutation p-value (labels shuffled within each test block), PR-AUC, top-5 / top-10 precision per week |
+| Null test | the whole evaluation on 5 versions of the data with document weeks shuffled (seeds 0–4) |
+| Gate | best model's ROC-AUC ≥ 0.55, p < 0.025 (0.05 / 2 models), and ≥ null mean + 2 null sd. The final model is refit on all labeled candidates |
+
+### Feature set: why not all features
+
+| Features | Real ROC-AUC | Null ROC-AUC (5 seeds) | Gap |
+|---|---|---|---|
+| all | 0.613 | 0.577 ± 0.074 | +0.04 |
+| burst size + name | 0.607 | 0.582 ± 0.068 | +0.03 |
+| **cross-platform + name (`cross_name`, default)** | **0.656** | **0.525 ± 0.058** | **+0.13** |
+
+Burst-size features (z, counts and shares before and during the burst, acceleration, age) predict the label as well on date-shuffled data as on real data: they learn regression to the mean, not trends. Cross-platform spread and the kind of name carry the signal that shuffling removes, as in the exploration (section 2.5).
+
+### Result on 20261102
+
+367 test candidates in 3 blocks (weeks from 2026-06-01), 35 lasting (base rate 9.5%).
+
+| Scorer | ROC-AUC [95% CI] | p | PR-AUC | Top-5 precision | Null ROC-AUC |
+|---|---|---|---|---|---|
+| **logistic regression (`cross_name`)** | **0.656 [0.58–0.73]** | 0.002 | 0.157 | 0.13 | 0.525 ± 0.064 |
+| gradient boosting (`cross_name`) | 0.620 [0.53–0.70] | 0.021 | 0.127 | 0.16 | 0.541 ± 0.049 |
+| logistic regression (all features) | 0.613 [0.52–0.70] | 0.004 | 0.120 | 0.11 | 0.577 ± 0.083 |
+| baseline: cross-platform count | 0.594 [0.49–0.69] | 0.026 | 0.145 | 0.16 | 0.504 ± 0.043 |
+| baseline: burst score | 0.387 [0.30–0.47] | 0.988 | 0.075 | 0.02 | 0.483 ± 0.045 |
+| baseline: growth rate | 0.351 [0.28–0.43] | 1.000 | 0.070 | 0.04 | 0.533 ± 0.027 |
+| random | 0.562 [0.47–0.65] | 0.100 | 0.113 | 0.13 | 0.476 ± 0.072 |
+
+Gate passed: logistic regression, 2.0 null standard deviations above the null mean (just at the threshold). Reading:
+- **The naive trend radar is worse than random**: ranking by burst size or growth rate puts spikes first (0.35–0.39). The biggest jumps are the least lasting.
+- **The model's signal is real but weak**, in line with the exploration (0.61–0.63): about 1 in 7 of a week's top-5 names lasts, vs 1 in 10 overall. Only 35 lasting test names, so the interval is wide.
+- Largest weights: Hugging Face surfacing (−; model releases fade), name length (−), acronym (−; generic acronyms), already on Bluesky (−), surfaced first elsewhere (+, spreading from another platform), has a digit (+).
+
+Top-50 instead of top-20 candidates (1,698 labeled rows) did not help: the null runs rose too (0.69 for all features on one seed). A second null seed alone moved the all-features null AUC from 0.57 to 0.64, which is why the gate uses 5 seeds.
