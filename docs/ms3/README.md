@@ -198,6 +198,10 @@ make trends-vertex-job SNAPSHOT=20261102            # ARGS=--dry-run prints the 
 | Reproducibility | image tag = git commit, immutable data version, all parameters in W&B. The cloud run reproduced the laptop result exactly (1,479 candidates, ROC-AUC 0.6555) |
 | Run time / cost | 10.5 min, ≈ $0.05 |
 
+The runs shown used images `trends:0838a2f` and `trend-api:d053fed`, tagged before the commit authors' emails were
+corrected. The same code is commit `fcfd437` (trends) and `4c4bf20` (trend API): identical file trees, only the
+commit metadata changed.
+
 ![Vertex AI custom jobs](images/vertex_custom_job_list.webp)
 ![Vertex AI custom job details](images/vertex_custom_job_detail.webp)
 
