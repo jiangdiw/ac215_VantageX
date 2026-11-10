@@ -5,6 +5,10 @@ python -m trends categorize --data <version> --features <features folder> [<null
 python -m trends train --features <features folder> --null <null folder> [<null folder> ...] --out <model folder>
     [--categories <categorize folder>]
 python -m trends score --features <features folder> --model <model folder> --out <trends.json>
+python -m trends fetch --data gs://.../frozen/<v> --to <folder>       (download a data version once)
+python -m trends copy --src <file or folder> --dest <file or folder>   (local or gs://)
+
+Folders and files of features / train / score may be gs:// URIs (downloaded / uploaded by trends.cloud).
 """
 from __future__ import annotations
 
@@ -54,12 +58,20 @@ def main(argv: list[str] | None = None) -> int:
     sc.add_argument("--out", required=True, help="trends.json path, e.g. outputs/trends/20261102/trends.json")
     sc.add_argument("--series-weeks", type=int, default=16, help="weeks of counts per name in the file")
     sc.add_argument("--allow-failed-gate", action="store_true", help="publish scores of a model that failed its gate")
+    fe = sub.add_parser("fetch", help="download a gs:// data version to a local folder")
+    fe.add_argument("--data", required=True)
+    fe.add_argument("--to", required=True)
+    cp = sub.add_parser("copy", help="copy a file or folder (local or gs://)")
+    cp.add_argument("--src", required=True)
+    cp.add_argument("--dest", required=True)
     args = parser.parse_args(argv)
+    from . import cloud
 
     if args.command == "features":
         overrides = {f.name: getattr(args, f.name) for f in fields(Params)
                      if hasattr(args, f.name) and getattr(args, f.name) is not None}
-        build.run(args.data, args.out, Params(**overrides), cache_dir=args.cache_dir)
+        with cloud.output_dir(args.out) as out:
+            build.run(args.data, out, Params(**overrides), cache_dir=args.cache_dir)
     elif args.command == "categorize":
         from . import categorize
         categorize.run(args.data, args.features, args.out, model_id=args.model or categorize.DEFAULT_MODEL,
@@ -67,17 +79,31 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "score":
         from . import score
         try:
-            score.run(args.features, args.model, args.out, series_weeks=args.series_weeks,
-                      allow_failed_gate=args.allow_failed_gate)
+            with cloud.input_dir(args.features) as feats, cloud.input_dir(args.model) as model, \
+                    cloud.output_file(args.out) as out:
+                score.run(feats, model, out, series_weeks=args.series_weeks,
+                          allow_failed_gate=args.allow_failed_gate)
         except score.ScoreError as exc:
             print(f"score: {exc}")
             return 4
     elif args.command == "train":
-        from . import cloud, train
+        from contextlib import ExitStack
+
+        from . import train
         cloud.load_wandb_key()
         overrides = {f.name: getattr(args, f.name) for f in fields(train.TrainParams)
                      if getattr(args, f.name, None) is not None}
-        metrics = train.run(args.features, args.out, args.null, train.TrainParams(**overrides),
-                            track=not args.no_track, project=args.project, categories=args.categories)
+        with ExitStack() as stack:
+            feats = stack.enter_context(cloud.input_dir(args.features))
+            nulls = [stack.enter_context(cloud.input_dir(d)) for d in args.null]
+            cats = stack.enter_context(cloud.input_dir(args.categories)) if args.categories else None
+            out = stack.enter_context(cloud.output_dir(args.out))
+            metrics = train.run(feats, out, nulls, train.TrainParams(**overrides),
+                                track=not args.no_track, project=args.project, categories=cats)
         return 0 if metrics["gate"]["passed"] else 3
+    elif args.command == "fetch":
+        from .load import resolve_version
+        print(resolve_version(args.data, args.to))
+    elif args.command == "copy":
+        cloud.copy(args.src, args.dest)
     return 0

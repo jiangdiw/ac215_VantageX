@@ -23,7 +23,7 @@ SERVICE_ACCOUNT = f"vantagex-trends@{PROJECT}.iam.gserviceaccount.com"
 IMAGE = f"{REGION}-docker.pkg.dev/{PROJECT}/vantagex/trends"
 STAGING = f"gs://{BUCKET}/trends/vertex_staging"
 PIPELINE_ROOT = f"gs://{BUCKET}/trends/pipeline_root"
-SERVING_JSON = f"/gcs/{BUCKET}/trends/serving/latest/trends.json"
+SERVING_JSON = f"gs://{BUCKET}/trends/serving/latest/trends.json"
 WANDB_SECRET = f"projects/{PROJECT}/secrets/vantagex-wandb-api-key/versions/latest"
 
 
@@ -53,21 +53,21 @@ def wandb_entity() -> str:
 
 def job(args) -> None:
     run = f"{args.snapshot}-{stamp()}"
-    out = f"/gcs/{BUCKET}/trends/runs/vertex/{run}"
+    out = f"gs://{BUCKET}/trends/runs/vertex/{run}"
     spec = [{
         "machine_spec": {"machine_type": args.machine},
         "replica_count": 1,
         "container_spec": {
             "image_uri": f"{IMAGE}:{args.tag}",
             "command": ["sh", "/app/run_all.sh"],
-            "args": [f"/gcs/{BUCKET}/trends/frozen/{args.snapshot}", out],
+            "args": [f"gs://{BUCKET}/trends/frozen/{args.snapshot}", out],
             "env": [{"name": "WANDB_ENTITY", "value": wandb_entity()},
                     {"name": "WANDB_API_KEY_SECRET", "value": WANDB_SECRET},
                     {"name": "GOOGLE_CLOUD_PROJECT", "value": PROJECT}],
         },
     }]
     print(json.dumps({"display_name": f"trends-train-{run}", "service_account": SERVICE_ACCOUNT,
-                      "worker_pool_specs": spec, "outputs": out.replace("/gcs/", "gs://")}, indent=2))
+                      "worker_pool_specs": spec, "outputs": out}, indent=2))
     if args.dry_run:
         return
     from google.cloud import aiplatform
@@ -86,8 +86,8 @@ def pipeline(args) -> None:
     import pipeline as definition
 
     run = f"{args.snapshot}-{stamp()}"
-    params = {"data": f"/gcs/{BUCKET}/trends/frozen/{args.snapshot}",
-              "run_root": f"/gcs/{BUCKET}/trends/runs/pipeline/{run}",
+    params = {"data": f"gs://{BUCKET}/trends/frozen/{args.snapshot}",
+              "run_root": f"gs://{BUCKET}/trends/runs/pipeline/{run}",
               "serving_json": SERVING_JSON, "publish_scores": not args.no_publish}
     definition.IMAGE = f"{IMAGE}:{args.tag}"
     template = Path(tempfile.mkdtemp()) / "trends_pipeline.yaml"

@@ -5,8 +5,8 @@
     ...              ├─> train (evaluation + gate; fails when the gate fails) ─> score ─> publish
     features null 4 ─┘
 
-Every step runs the trend image (src/trends/Dockerfile). Steps pass Cloud Storage folders, mounted by Vertex AI
-under /gcs/<bucket>/; the submitter (vertex/submit.py) chooses one folder per run, so runs never overwrite each
+Every step runs the trend image (src/trends/Dockerfile). Steps pass gs:// folders (downloaded and uploaded by
+trends.cloud; not the /gcs/ mount, which needs bucket-level permissions); the submitter (vertex/submit.py) chooses one folder per run, so runs never overwrite each
 other. `publish` copies the scores to the serving path the trend API reads, only after train and score succeed.
 """
 # No `from __future__ import annotations`: KFP reads the parameter annotations as real types.
@@ -51,9 +51,7 @@ def score_names(features: str, model: str, out: str):
 @dsl.container_component
 def publish(src: str, dest: str):
     """Copies trends.json to the path the trend API serves (picked up within its refresh interval)."""
-    return dsl.ContainerSpec(image=IMAGE, command=["sh", "-c"],
-                             args=['mkdir -p "$(dirname "$1")" && cp "$0" "$1.tmp" && mv "$1.tmp" "$1" && '
-                                   'echo "published $0 -> $1"', src, dest])
+    return dsl.ContainerSpec(image=IMAGE, command=["python", "-m", "trends", "copy"], args=["--src", src, "--dest", dest])
 
 
 # Environment of the train step. Vertex AI takes env values only as constants, so they are fixed at compile time

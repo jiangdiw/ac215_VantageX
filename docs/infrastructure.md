@@ -241,8 +241,9 @@ Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.
 
 | What | How |
 |---|---|
-| One training run (custom job) | `make trends-vertex-job SNAPSHOT=20261102` (`ARGS=--dry-run` prints the job spec). Reads `trends/frozen/<snapshot>` through the `/gcs/` mount, writes `trends/runs/vertex/<snapshot>-<time>/`, logs the run to W&B |
+| One training run (custom job) | `make trends-vertex-job SNAPSHOT=20261102` (`ARGS=--dry-run` prints the job spec). Reads `trends/frozen/<snapshot>` and writes `trends/runs/vertex/<snapshot>-<time>/`, logs the run to W&B |
 | Pipeline | `make trends-pipeline SNAPSHOT=20261102` (`ARGS=--no-publish` keeps the served file). Fails at `train` when the model misses its gate; otherwise publishes `trends/serving/latest/trends.json` |
+| Storage access | Steps read and write `gs://` paths through the Cloud Storage API (`src/trends/trends/cloud.py`), not the `/gcs/` FUSE mount: the mount needs bucket-level permissions and failed with an I/O error for `vantagex-trends`, which may only touch objects under `trends/` |
 | Watch | Console → Vertex AI → Training → Custom jobs / Pipelines (each step's logs); W&B project `xiaoruoqi01-harvard-university/vantagex-trends` |
 | Deploy the API | `make trend-api-image && make trend-api-deploy` (Cloud Run `vantagex-trend-api`, env `TRENDS_JSON=gs://vantagex-ac215-data/trends/serving/latest/trends.json`). New scores need no redeploy: the API reloads the file within 5 minutes |
 | API logs | Console → Cloud Run → `vantagex-trend-api` → Logs, or `gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="vantagex-trend-api" AND jsonPayload.event="request"' --limit 20`. One JSON line per request (`httpRequest`, `latency_ms`, `endpoint`, `items_returned`); errors with tracebacks also appear in Error Reporting |
