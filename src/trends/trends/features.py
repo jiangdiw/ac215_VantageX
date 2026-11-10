@@ -19,13 +19,13 @@ from .config import Params
 from .load import Corpus
 
 FEATURE_COLUMNS = [
-    "z", "log_obs_recent", "log_obs_base", "share_recent_per_mille", "accel", "brand_new_here", "brand_new_anywhere",
+    "z", "log_obs_recent", "log_obs_base", "share_recent_per_mille", "share_base_per_mille", "accel", "brand_new_here", "brand_new_anywhere",
     "age_weeks", "n_sources_cross", "n_sources_ever", "first_seen_here", "code_not_social",
     "log_cross_arxiv", "log_cross_hackernews", "log_cross_github", "log_cross_huggingface", "log_cross_bluesky",
     "src_arxiv", "src_hackernews", "src_github", "src_huggingface",
     "has_digit", "name_length", "is_acronym",
 ]
-LABEL_COLUMNS = ["label_pre", "label_burst", "label_later", "labelable", "y"]
+LABEL_COLUMNS = ["label_pre", "label_burst", "label_later", "label_later_docs", "labelable", "y"]
 
 
 @dataclass
@@ -33,7 +33,7 @@ class Counts:
     weeks: list                       # Monday dates
     vocab: list[str]                  # names that can become candidates
     mats: dict[str, np.ndarray]       # source -> (weeks x vocab) document counts
-    docs: dict[str, np.ndarray]       # source -> documents with at least one name, per week
+    docs: dict[str, np.ndarray]       # source -> all kept documents per week (denominator of shares)
     totals: dict[str, np.ndarray]     # source -> total documents per name over the window
     first_week: dict[str, np.ndarray] # source -> first week index with a document (n_weeks if never)
 
@@ -59,7 +59,7 @@ def count(corpus: Corpus, params: Params) -> Counts:
                 if j is not None:
                     mat[w, j] += 1
         mats[source] = mat
-        docs[source] = np.bincount(idx, minlength=n_weeks).astype(np.int64)[:n_weeks]
+        docs[source] = corpus.docs_per_week.get(source, np.zeros(n_weeks, dtype=np.int64))
         tot[source] = mat.sum(axis=0)
         seen = mat > 0
         first[source] = np.where(seen.any(axis=0), seen.argmax(axis=0), n_weeks)
@@ -102,6 +102,7 @@ def features_at(counts: Counts, source: str, j: int, i: int, z: float, params: P
         "log_obs_recent": float(np.log1p(obs)),
         "log_obs_base": float(np.log1p(base)),
         "share_recent_per_mille": float(1000 * obs / docs_recent) if docs_recent else 0.0,
+        "share_base_per_mille": _share(mat[:, j], counts.docs[source], i - r - b, i - r),
         "accel": float(mat[i - 1, j] - mat[i - 2, j]) if i >= 2 else 0.0,
         "brand_new_here": int(firsts.get(source, i) >= i - r),
         "brand_new_anywhere": int(first_any >= i - r),
@@ -120,20 +121,35 @@ def features_at(counts: Counts, source: str, j: int, i: int, z: float, params: P
     return row
 
 
+def _share(mat: np.ndarray, docs: np.ndarray, lo: int, hi: int) -> float:
+    """Documents mentioning the name per 1,000 documents of the source, over weeks lo..hi-1."""
+    total = _window_sum(docs, lo, hi)
+    return float(1000 * _window_sum(mat, lo, hi) / total) if total > 0 else 0.0
+
+
 def label_at(counts: Counts, source: str, j: int, i: int, params: Params) -> dict:
-    """'Lasting' label of name j surfacing in `source` at week i. Reads weeks i+label_skip .. on (and the burst)."""
-    mat = counts.mats[source][:, j]
+    """'Lasting' label of name j surfacing in `source` at week i. Reads weeks i+label_skip .. on (and the burst).
+
+    The three averages are shares (per 1,000 documents of the source), not raw counts: how many items a source
+    yields per week changes over the window (GitHub tripled between December and March, Hugging Face jumped in
+    October), and raw counts would call every name of a growing source 'lasting'. The minimum activity check
+    (label_min_weekly) stays in documents per week.
+    """
+    mat, docs = counts.mats[source][:, j], counts.docs[source]
     n_weeks = mat.shape[0]
     r, b = params.recent_weeks, params.base_weeks
     lo, hi = i + params.label_skip, i + params.label_skip + params.label_span
-    burst_avg = _window_sum(mat, i - r, i) / r
-    pre_avg = _window_sum(mat, i - r - b, i - r) / b
+    burst = _share(mat, docs, i - r, i)
+    pre = _share(mat, docs, i - r - b, i - r)
     if hi > n_weeks:
-        return {"label_pre": pre_avg, "label_burst": burst_avg, "label_later": np.nan, "labelable": False, "y": pd.NA}
-    later = _window_sum(mat, lo, hi) / params.label_span
-    y = (later >= params.label_keep_fraction * burst_avg and later >= params.label_above_pre * pre_avg
-         and later >= params.label_min_weekly)
-    return {"label_pre": pre_avg, "label_burst": burst_avg, "label_later": later, "labelable": True, "y": int(y)}
+        return {"label_pre": pre, "label_burst": burst, "label_later": np.nan, "label_later_docs": np.nan,
+                "labelable": False, "y": pd.NA}
+    later = _share(mat, docs, lo, hi)
+    later_docs = _window_sum(mat, lo, hi) / params.label_span
+    y = (later >= params.label_keep_fraction * burst and later >= params.label_above_pre * pre
+         and later_docs >= params.label_min_weekly)
+    return {"label_pre": pre, "label_burst": burst, "label_later": later, "label_later_docs": later_docs,
+            "labelable": True, "y": int(y)}
 
 
 def display_name(corpus: Corpus, name: str) -> str:
@@ -155,7 +171,7 @@ def candidates(counts: Counts, corpus: Corpus, params: Params) -> pd.DataFrame:
         seen = np.zeros(len(counts.vocab), dtype=bool)
         for i in range(params.history_weeks, n_weeks + 1):
             z, obs = burst(counts.mats[source], counts.docs[source], i, params)
-            ok = eligible & (obs >= params.min_obs) & np.isfinite(z)
+            ok = eligible & (obs >= params.min_obs) & np.isfinite(z) & (z > 0)
             if not ok.any():
                 continue
             pool = np.flatnonzero(ok)

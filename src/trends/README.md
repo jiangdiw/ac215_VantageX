@@ -26,14 +26,14 @@ outputs/trends/<snapshot>/features-null/ the same with document weeks shuffled (
 | Variants merged | lower case; size, format and tier suffixes removed (`-8B`, `-Instruct`, `-GGUF`, `-Pro`, `-Flash`, `-mini`); `llama-3` → `llama3`; `gpt-5-6` → `gpt5.6` |
 | Burst score at week t | documents in weeks t-2..t-1 vs the share the name had in t-10..t-3: `z = (obs − exp) / sqrt(max(exp, 1))` |
 | Candidate sources | arXiv, Hacker News, GitHub, Hugging Face. **Bluesky is a feature only**: its collection is query-driven and capped at 300 posts per query per day, so its counts do not measure volume |
-| Label `y` (lasting) | on the source where the name surfaced at week t, with L = weekly average in t+4..t+11, B = in t-2..t-1, P = in t-10..t-3: `y = 1` if L ≥ 0.5·B and L ≥ 2·P and L ≥ 1. The first month after the burst is skipped so the burst's own tail does not count |
+| Label `y` (lasting) | on the source where the name surfaced at week t, with shares in documents per 1,000 of that source (L = t+4..t+11, B = t-2..t-1, P = t-10..t-3): `y = 1` if L ≥ 0.5·B and L ≥ 2·P and the name still has ≥ 1 document a week. The first month after the burst is skipped so the burst's own tail does not count. Shares, not raw counts, because sources yield more items in some months (GitHub tripled from December to March, Hugging Face jumped in October); with raw counts 89% of January's GitHub candidates were 'lasting' |
 | Unlabeled rows | candidates of the last 12 weeks (their future is not known yet) and week "now" (`week_idx = 52`): these are what the model scores |
 
 ### Features (`trends.features.FEATURE_COLUMNS`)
 
 | Group | Columns |
 |---|---|
-| Burst | `z`, `log_obs_recent` (t-2..t-1), `log_obs_base` (t-10..t-3), `share_recent_per_mille`, `accel`, `brand_new_here`, `brand_new_anywhere`, `age_weeks` |
+| Burst | `z`, `log_obs_recent` (t-2..t-1), `log_obs_base` (t-10..t-3), `share_recent_per_mille`, `share_base_per_mille`, `accel`, `brand_new_here`, `brand_new_anywhere`, `age_weeks` |
 | Cross-platform | `n_sources_cross` (sources with the name in t-4..t-1), `n_sources_ever`, `first_seen_here`, `code_not_social` (on GitHub/Hugging Face, not on Bluesky), `log_cross_<source>` for all five sources |
 | Where it surfaced | `src_arxiv`, `src_hackernews`, `src_github`, `src_huggingface` |
 | The name | `has_digit`, `name_length`, `is_acronym` |
@@ -55,12 +55,16 @@ Settings (`trends/config.py`) can be overridden, e.g. `make trends-features SNAP
 | | |
 |---|---|
 | Weeks | 2025-11-03 .. 2026-10-26 (52) |
-| Cleaning | clean.v1 applied here: Bluesky 225,776 non-English and 131,415 off-topic posts left out, GitHub 4,908 non-English repos |
-| Names | 5,424 with ≥ 10 documents in one candidate source |
-| Candidates | 1,480 (arXiv 587, GitHub 407, Hugging Face 468, Hacker News 18); first week 2026-01-12 |
-| Labeled | 1,120 (up to 2026-08-10), 24% lasting (arXiv 24%, GitHub 40%, Hugging Face 8%) |
-| Null version | 1,201 candidates, 26% lasting: the label alone is not a signal, so the model has to beat the null test |
+| Items kept | arXiv 108,903 · Hacker News 11,665 · GitHub 89,705 · Hugging Face 119,301 · Bluesky 584,172 (of 947,480) |
+| Cleaning | clean.v1 applied here: Bluesky 225,776 non-English and 131,415 off-topic posts left out, GitHub 4,908 non-English repos; 12,012 items outside the window (fake Bluesky dates, Hugging Face models created before November 2025) |
+| Names | 5,424 with ≥ 10 documents in one candidate source; 4,295 of them appear in 2 or more sources |
+| Candidates | 1,479 (arXiv 587, Hugging Face 468, GitHub 406, Hacker News 18), 26–60 a week from 2026-01-12; 1,359 distinct names |
+| Labeled | 1,120 (up to 2026-08-10): 163 lasting (14.6%); arXiv 17%, GitHub 21%, Hugging Face 5%, Hacker News 4 of 13. Monthly rate 7–23%, no trend |
+| Unlabeled | 359: the last 12 weeks plus week "now", scored by the model |
+| Null version | 905 labeled, 9.5% lasting |
 
-Single features already point the expected way (rank AUC on the labeled rows): cross-platform spread 0.65, GitHub activity 0.68, while the burst score is 0.28, meaning the biggest spikes are the least lasting, as in the exploration.
+**Signal check** (rank AUC of single features on labeled rows, real vs null): sources the name is in during t-4..t-1 0.59 vs 0.49, its GitHub activity 0.62 vs 0.49, its share before the burst 0.63 vs 0.38, burst score 0.38 vs 0.59. Cross-platform spread carries signal that shuffled dates do not have, and the biggest spikes are the least lasting, as in the exploration.
 
-Known noise: Hugging Face template clones (`MyAwesomeModel-TestRepo`) and long fine-tune names still become candidates, and generic acronyms not on the list remain. A planned name-category feature (model, method, dataset, benchmark, event, company; from a small local LLM) should help.
+**Label robustness**: with 0.3 or 0.7 instead of 0.5 the positive rate is 19.6% or 9.1%, and 95% of labels stay the same.
+
+**Name quality** (random sample of 80 candidates, judged by hand): about two thirds are names of specific things (Qwen3-VL, HunyuanVideo, TabArena, ComfyUI, KiCad, DeepSeek-V4.1). Noise by source: arXiv about half generic technical acronyms (ELBO, FDR, ANOVA, CUSUM); GitHub a few generic terms (P2P, PPT); Hugging Face mostly real models, but fine-tune variants are not always merged into their family (`Qwen3.8-27B-Uncensored` next to `Qwen3.8`) and some template clones remain (`Annoy-PyEdu-Rs`). A name-category feature from a small local LLM (model, method, dataset/benchmark, tool, company, event, generic term) is planned to separate these.

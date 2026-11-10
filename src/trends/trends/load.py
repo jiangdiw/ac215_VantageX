@@ -28,7 +28,8 @@ class Corpus:
     snapshot: str
     cutoff: date
     weeks: list[date]                                   # Monday of each complete week, oldest first
-    week_idx: dict[str, np.ndarray] = field(default_factory=dict)     # source -> week index per document
+    week_idx: dict[str, np.ndarray] = field(default_factory=dict)     # source -> week index per document with names
+    docs_per_week: dict[str, np.ndarray] = field(default_factory=dict)  # source -> all kept documents per week
     doc_names: dict[str, list[tuple[str, ...]]] = field(default_factory=dict)  # source -> names per document
     spellings: dict[str, Counter] = field(default_factory=dict)       # name -> original spellings seen
     stats: dict[str, dict[str, int]] = field(default_factory=dict)    # source -> row counts per filter step
@@ -138,17 +139,18 @@ def load(location: str, params: Params, cache_dir: str | None = None) -> Corpus:
                     continue
             found = names_of(row)
             stats["kept"] += 1
-            if not found:
-                continue
-            stats["with_names"] += 1
-            idx.append((day - first).days // 7)
+            idx.append((day - first).days // 7)      # every kept document counts in the weekly total
             doc_names.append(tuple(found))
+            if found:
+                stats["with_names"] += 1
             for key, spelling in found.items():
                 corpus.spellings.setdefault(key, Counter())[spelling] += 1
         week_idx = np.asarray(idx, dtype=np.int32)
         if rng is not None:                # null test: same documents, random weeks
             week_idx = rng.permutation(week_idx)
-        corpus.week_idx[source] = week_idx
-        corpus.doc_names[source] = doc_names
+        corpus.docs_per_week[source] = np.bincount(week_idx, minlength=len(weeks)).astype(np.int64)[:len(weeks)]
+        keep = np.fromiter((bool(f) for f in doc_names), dtype=bool, count=len(doc_names))
+        corpus.week_idx[source] = week_idx[keep]
+        corpus.doc_names[source] = [f for f in doc_names if f]
         corpus.stats[source] = dict(stats)
     return corpus

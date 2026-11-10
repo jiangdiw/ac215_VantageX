@@ -58,12 +58,12 @@ def data_card(corpus, counts, cands: pd.DataFrame, params: Params, seconds: floa
                        "by_source": by_source},
         "features": features.FEATURE_COLUMNS,
         "label": {"name": "lasting",
-                  "definition": (f"on the source where the name surfaced at week t: weekly average in weeks "
+                  "definition": (f"on the source where the name surfaced at week t, in documents per 1,000 of that source: share in weeks "
                                  f"t+{params.label_skip}..t+{params.label_skip + params.label_span - 1} >= "
                                  f"{params.label_keep_fraction} x the burst average (t-{params.recent_weeks}..t-1), "
                                  f">= {params.label_above_pre} x the average before the burst "
                                  f"(t-{params.history_weeks}..t-{params.recent_weeks + 1}), and >= "
-                                 f"{params.label_min_weekly} per week")},
+                                 f"{params.label_min_weekly} document per week")},
         "params": params.to_dict(),
         "runtime_seconds": round(seconds, 1),
     }

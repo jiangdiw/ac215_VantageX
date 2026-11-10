@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
-FEATURES_VERSION = "features.v1"
+FEATURES_VERSION = "features.v2"   # v2: share-based label, positive bursts only
 
 ALL_SOURCES = ("arxiv", "hackernews", "github", "huggingface", "bluesky")
 
@@ -24,10 +24,10 @@ class Params:
     min_obs: int = 5         # a burst needs at least this many documents in the recent window
     cross_weeks: int = 4     # look-back window for cross-platform features
     # Label 'lasting': in weeks t+label_skip .. t+label_skip+label_span-1 (on the source where the name
-    # surfaced) the weekly average L must satisfy
-    #   L >= label_keep_fraction * B   (B = weekly average in the burst window t-2..t-1)
-    #   L >= label_above_pre * P       (P = weekly average in t-10..t-3, before the burst)
-    #   L >= label_min_weekly
+    # surfaced) the share L (documents per 1,000 of the source) must satisfy
+    #   L >= label_keep_fraction * B   (B = share in the burst window t-2..t-1)
+    #   L >= label_above_pre * P       (P = share in t-10..t-3, before the burst)
+    #   and at least label_min_weekly documents per week in t+4..t+11
     label_skip: int = 4
     label_span: int = 8
     label_keep_fraction: float = 0.5

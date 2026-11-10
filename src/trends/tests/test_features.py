@@ -71,7 +71,9 @@ def test_null_test_keeps_documents_but_moves_weeks(version):
     real = load_mod.load(str(version), PARAMS)
     null = load_mod.load(str(version), Params(**{**PARAMS.__dict__, "null_seed": 0}))
     for source in real.week_idx:
-        assert sorted(real.week_idx[source]) == sorted(null.week_idx[source])
+        # all documents are shuffled together, so weekly totals stay and only which document sits where changes
+        assert np.array_equal(real.docs_per_week[source], null.docs_per_week[source])
+        assert len(real.week_idx[source]) == len(null.week_idx[source])
         assert not np.array_equal(real.week_idx[source], null.week_idx[source])
 
 
@@ -91,3 +93,20 @@ def test_items_outside_the_window_are_dropped(tmp_path):
             {**item("bluesky", 2, 3, text="GPT-5 is out"), "created_at": "1970-01-01T00:00:00Z"}]
     corpus = load_mod.load(str(write_version(tmp_path / "v", rows)), PARAMS)
     assert corpus.stats["bluesky"]["outside_window"] == 1
+
+
+def test_label_uses_shares_so_a_growing_source_does_not_make_names_last(tmp_path):
+    """FlatNet keeps 6 documents a week after its burst, but the source grows 4x: its share falls to a quarter."""
+    rows, n = [], 0
+    for week in range(N_WEEKS):
+        for _ in range(30 if week < 10 else 120):
+            n += 1
+            rows.append(item("arxiv", n, week, title="Notes on encoders", text="We study a method."))
+        if week >= 8:
+            for _ in range(6):
+                n += 1
+                rows.append(item("arxiv", n, week, title="FlatNet results", text="FlatNet."))
+    build.run(str(write_version(tmp_path / "v", rows)), str(tmp_path / "out"), PARAMS, log=lambda *_: None)
+    cands = pd.read_parquet(tmp_path / "out" / "candidates.parquet").set_index("name")
+    assert cands.loc["flatnet", "label_later_docs"] >= 6
+    assert cands.loc["flatnet", "y"] == 0
