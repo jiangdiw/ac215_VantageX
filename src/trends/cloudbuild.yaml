@@ -1,0 +1,12 @@
+# Builds the trend model image from src/ (see src/trends/Dockerfile).
+#   gcloud builds submit src --config src/trends/cloudbuild.yaml --substitutions=_TAG=$(git rev-parse --short HEAD)
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "trends/Dockerfile", "--build-arg", "GIT_COMMIT=${_TAG}",
+           "-t", "us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/trends:${_TAG}",
+           "-t", "us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/trends:latest", "."]
+images:
+  - us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/trends:${_TAG}
+  - us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/trends:latest
+substitutions:
+  _TAG: dev

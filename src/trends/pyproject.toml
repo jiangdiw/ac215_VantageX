@@ -11,10 +11,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Needed only when --data points at a gs:// data version (the container installs it).
-gcs = ["google-cloud-storage>=2.16"]
+# Cloud runs: gs:// data versions and the W&B key from Secret Manager (the container installs it).
+gcs = [
+    "google-cloud-secret-manager>=2.20",
+    "google-cloud-storage>=2.16",
+]
 # Experiment tracking with Weights & Biases (offline mode without WANDB_API_KEY).
 track = ["wandb>=0.19"]
+# Optional name categories from a local LLM (python -m trends categorize; not used by the model).
 llm = [
     "torch>=2.4",
     "transformers>=4.51",
@@ -22,6 +26,11 @@ llm = [
 
 [dependency-groups]
 dev = ["pytest>=8"]
+# Submitting the Vertex AI job / pipeline from a laptop (vertex/submit.py).
+pipeline = [
+    "google-cloud-aiplatform>=1.70",
+    "kfp>=2.9",
+]
 
 [tool.uv]
 package = false

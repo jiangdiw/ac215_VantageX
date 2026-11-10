@@ -73,7 +73,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"score: {exc}")
             return 4
     elif args.command == "train":
-        from . import train
+        from . import cloud, train
+        cloud.load_wandb_key()
         overrides = {f.name: getattr(args, f.name) for f in fields(train.TrainParams)
                      if getattr(args, f.name, None) is not None}
         metrics = train.run(args.features, args.out, args.null, train.TrainParams(**overrides),

@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -124,6 +124,27 @@ trend-api-dev:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trend-api-dev SNAPSHOT=<name>"; exit 1)
 	cd src/trend_api && TRENDS_JSON=../../outputs/trends/$(SNAPSHOT)/trends.json \
 		uv run --python 3.12 uvicorn app.main:app --port 8081 --no-access-log
+
+# Cloud (src/trends/vertex, docs/infrastructure.md). Images are tagged with the current git commit.
+TAG ?= $(shell git rev-parse --short HEAD)
+REGISTRY = us-central1-docker.pkg.dev/vantagex-ac-215/vantagex
+TRENDS_SUBMIT = cd src/trends && uv run --python 3.12 --group pipeline python vertex/submit.py
+trends-image:
+	gcloud builds submit src --config src/trends/cloudbuild.yaml --substitutions=_TAG=$(TAG)
+trend-api-image:
+	gcloud builds submit src/trend_api --tag $(REGISTRY)/trend-api:$(TAG)
+trends-vertex-job:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-vertex-job SNAPSHOT=<name> [ARGS=--dry-run]"; exit 1)
+	$(TRENDS_SUBMIT) job --snapshot $(SNAPSHOT) --tag $(TAG) $(ARGS)
+trends-pipeline:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-pipeline SNAPSHOT=<name> [ARGS=--dry-run|--no-publish]"; exit 1)
+	$(TRENDS_SUBMIT) pipeline --snapshot $(SNAPSHOT) --tag $(TAG) $(ARGS)
+trend-api-deploy:
+	gcloud run deploy vantagex-trend-api --region us-central1 --image $(REGISTRY)/trend-api:$(TAG) \
+		--service-account vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com \
+		--set-env-vars TRENDS_JSON=gs://vantagex-ac215-data/trends/serving/latest/trends.json,GOOGLE_CLOUD_PROJECT=vantagex-ac-215 \
+		--cpu 1 --memory 512Mi --min-instances 0 --max-instances 2 --allow-unauthenticated \
+		--labels app=vantagex,component=trend-api
 
 trends-push:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-push SNAPSHOT=<name>"; exit 1)
