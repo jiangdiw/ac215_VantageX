@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-collect test-trends test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -26,6 +26,10 @@ test-crawl:
 test-collect:
 	cd src/collect && python3 -m unittest discover -b -s . -t . -p "test_*.py"
 
+# trend model features (src/trends): synthetic data only
+test-trends:
+	cd src/trends && uv run --python 3.12 pytest -q
+
 # Create/refresh uv.lock for each container (commit the lock files)
 lock:
 	cd src/ingest && uv lock
@@ -33,6 +37,7 @@ lock:
 	cd src/crawl && uv lock
 	cd src/collect && uv lock
 	cd src/api && uv lock
+	cd src/trends && uv lock
 
 sync-embedder:
 	cp src/ingest/embedder.py src/retrieve/embedder.py
@@ -74,6 +79,16 @@ collect-check:
 # Track one frozen version with DVC (this pins it in git). Example:
 #   make trends-push SNAPSHOT=20261108 FROM=cloud    # a weekly version made by the cloud job
 #   make trends-push SNAPSHOT=20261102               # a version in the local data/trends_store
+# Trend model features from one data version (src/trends; see src/trends/README.md). Writes
+# outputs/trends/<SNAPSHOT>/features (real) and features-null (dates shuffled, for the null test). Example:
+#   make trends-features SNAPSHOT=20261102          # needs data/trends/20261102 (dvc pull data/trends-20261102.dvc)
+trends-features:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-features SNAPSHOT=<name> [DATA=gs://...]"; exit 1)
+	PYTHONPATH=src/trends uv run --project src/trends --python 3.12 python -m trends features \
+		--data $(or $(DATA),data/trends/$(SNAPSHOT)) --out outputs/trends/$(SNAPSHOT)/features $(ARGS)
+	PYTHONPATH=src/trends uv run --project src/trends --python 3.12 python -m trends features \
+		--data $(or $(DATA),data/trends/$(SNAPSHOT)) --out outputs/trends/$(SNAPSHOT)/features-null --null-seed 0 $(ARGS)
+
 trends-push:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-push SNAPSHOT=<name>"; exit 1)
 	if [ "$(FROM)" = "cloud" ]; then \
