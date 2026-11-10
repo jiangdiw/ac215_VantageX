@@ -77,7 +77,7 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | GCS bucket | `gs://vantagex-ac215-data` | US multi-region, private | DVC remote `gs://vantagex-ac215-data/dvc_store` | Live |
 | Cloud SQL instance | `vantagex-db` · connection `vantagex-ac-215:us-central1:vantagex-db` | us-central1-a | Postgres 17, `db-f1-micro`, 10 GB SSD, daily backups 08:00 UTC, deletion protection, IAM DB auth on | Live |
 | Cloud SQL database | `vantagex` (on `vantagex-db`) | | App data (Drizzle migrations in `src/frontend/drizzle/`) | Live |
-| Artifact Registry | `us-central1-docker.pkg.dev/vantagex-ac-215/vantagex` | us-central1 | Container images `web`, `api`, `ingest` (tag = git short sha), built with Cloud Build | Live |
+| Artifact Registry | `us-central1-docker.pkg.dev/vantagex-ac-215/vantagex` | us-central1 | Container images `web`, `api`, `ingest`, `collect`, `trends`, `trend-api` (tag = git short sha), built with Cloud Build | Live |
 | Service account | `vantagex-web@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the web app | Live |
 | Service account | `vantagex-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the ML API | Live |
 | Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<git sha>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
@@ -88,7 +88,12 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs | Live |
 | Cloud Run jobs | `collect-daily`, `collect-freeze`, `collect-check`, `collect-backfill` | us-central1 | Trend data collection from arXiv, Hacker News, GitHub, Hugging Face, Bluesky; image `collect:latest` (`src/collect`) | Live |
 | Cloud Scheduler | `collect-daily-trigger` (05:17 UTC), `collect-freeze-trigger` (Sun 09:47 UTC), `collect-check-trigger` (11:23 UTC) | us-central1 | Starts the jobs above | Live |
-| GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`) | Live |
+| GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`); trend model: `runs/vertex/<snapshot>-<time>/` (custom job), `runs/pipeline/<snapshot>-<time>/` (pipeline), `serving/latest/trends.json` (served by the trend API), `pipeline_root/`, `vertex_staging/` | Live |
+| Service account | `vantagex-trends@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend model's Vertex AI custom job and pipeline (`src/trends/vertex`) | Live |
+| Service account | `vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of Cloud Run `vantagex-trend-api` | Live |
+| Vertex AI custom jobs | `trends-train-<snapshot>-<time>` | us-central1 | One-off training run: features (+5 null versions) → train (gate, W&B) → score; image `trends:<git sha>`, e2-standard-8, no GPU | Created per run |
+| Vertex AI pipeline | `vantagex-trends` runs `trends-<snapshot>-<time>` | us-central1 | features ×6 → train (gate) → score → publish `trends/serving/latest/trends.json`; definition `src/trends/vertex/pipeline.py` | Created per run |
+| Cloud Run service | `vantagex-trend-api` | us-central1 | Trend API (`src/trend_api`): `/health`, `/meta`, `/trends`, `/trends/{name}`; public, read-only, 0–2 instances, 1 vCPU / 512 MiB | Pending |
 
 ### Secret Manager (all replicated in us-central1 only, per the harvard.edu location policy)
 
@@ -103,6 +108,7 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | `vantagex-github-token` | GitHub fine-grained token (public repositories, read-only); has an expiry date | `vantagex-collect` |
 | `vantagex-bsky-identifier` | Bluesky handle used for search | `vantagex-collect` |
 | `vantagex-bsky-app-password` | Bluesky app password (revocable) | `vantagex-collect` |
+| `vantagex-wandb-api-key` | Weights & Biases API key (entity `xiaoruoqi01-harvard-university`, project `vantagex-trends`) | `vantagex-trends` (read by `trends/cloud.py` at train time) |
 
 Read a value (Owners only): `gcloud secrets versions access latest --secret=<name>`.
 Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-file=-`.
@@ -114,6 +120,8 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | 5 team members | Project Owner |
 | `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 4 secrets |
 | `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
+| `vantagex-trends` | `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
+| `vantagex-trend-api` | `roles/storage.objectViewer` on the bucket with condition `trends-serving-prefix` (objects under `trends/serving/` only) |
 
 ## Containers
 
@@ -126,6 +134,8 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | retrieve | `src/retrieve/Dockerfile` | `…/vantagex/retrieve` | docker compose (one-off example) → merged into api | Runs on sample data |
 | chroma | upstream `chromadb/chroma:1.0.0` | — | VM `vantagex-ml` (compose service `chroma`, data in `/var/lib/vantagex/chroma`, port 8000 bound to localhost) → GKE + PVC (MS5) | Live |
 | postgres | managed, **no container in the cloud** | — | Cloud SQL `vantagex-db` (local alternative: `postgres:16` via `DATABASE_URL`) | Live |
+| trends | `src/trends/Dockerfile` (context `src/`, `src/trends/cloudbuild.yaml`) | `…/vantagex/trends:<git sha>` and `:latest` | Vertex AI custom job / pipeline steps (`python -m trends …`) | Live |
+| trend-api | `src/trend_api/Dockerfile` | `…/vantagex/trend-api:<git sha>` | Cloud Run `vantagex-trend-api` | Pending |
 
 ## Database (Cloud SQL)
 
@@ -189,8 +199,10 @@ TAG=$(git rev-parse --short HEAD)
 gcloud builds submit src/frontend --tag us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$TAG
 gcloud builds submit src/api      --tag us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/api:$TAG
 gcloud builds submit src/ingest   --tag us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/ingest:$TAG
+make trends-image                 # gcloud builds submit src --config src/trends/cloudbuild.yaml (needs src/collect too)
+make trend-api-image              # gcloud builds submit src/trend_api --tag …/trend-api:$TAG
 ```
-Each service has a `.gcloudignore` so only source is uploaded. Use the default (global) build pool; the regional pool
+Each service has a `.gcloudignore` so only source is uploaded. The make targets pass `--suppress-logs`: streaming build logs to the terminal fails for this project (default logs bucket) even when the build succeeds; check with `gcloud builds list --limit 3`. Use the default (global) build pool; the regional pool
 queued indefinitely for this project.
 
 ### Web app (Cloud Run)
@@ -223,6 +235,18 @@ Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` U
 | Data on disk | `/var/lib/vantagex/{chroma,hf_cache,data,outputs}` on the boot disk |
 | Stop billing when idle | `gcloud compute instances stop vantagex-ml --zone us-central1-a` (Cloud Run then gets errors from `/api/retrieve` and `/api/drafts`) |
 
+### Trend model (Vertex AI) and trend API (Cloud Run)
+
+Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.md](../src/trend_api/README.md).
+
+| What | How |
+|---|---|
+| One training run (custom job) | `make trends-vertex-job SNAPSHOT=20261102` (`ARGS=--dry-run` prints the job spec). Reads `trends/frozen/<snapshot>` through the `/gcs/` mount, writes `trends/runs/vertex/<snapshot>-<time>/`, logs the run to W&B |
+| Pipeline | `make trends-pipeline SNAPSHOT=20261102` (`ARGS=--no-publish` keeps the served file). Fails at `train` when the model misses its gate; otherwise publishes `trends/serving/latest/trends.json` |
+| Watch | Console → Vertex AI → Training → Custom jobs / Pipelines (each step's logs); W&B project `xiaoruoqi01-harvard-university/vantagex-trends` |
+| Deploy the API | `make trend-api-image && make trend-api-deploy` (Cloud Run `vantagex-trend-api`, env `TRENDS_JSON=gs://vantagex-ac215-data/trends/serving/latest/trends.json`). New scores need no redeploy: the API reloads the file within 5 minutes |
+| API logs | Console → Cloud Run → `vantagex-trend-api` → Logs, or `gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="vantagex-trend-api" AND jsonPayload.event="request"' --limit 20`. One JSON line per request (`httpRequest`, `latency_ms`, `endpoint`, `items_returned`); errors with tracebacks also appear in Error Reporting |
+
 ## Manual setup (needs a person in the Console)
 
 1. **Google OAuth (sign-in with Google).** Console → Google Auth Platform (APIs & Services → OAuth consent screen):
@@ -246,7 +270,8 @@ Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` U
 |---|---|
 | Cloud SQL `db-f1-micro` + 10 GB SSD + backups | ~$10–12 / month |
 | GCS (~50 MB) | < $0.01 / month |
-| Secret Manager (6 secrets) | < $0.50 / month |
+| Secret Manager (10 secrets) | < $0.70 / month |
 | Cloud Run | pay per request; free tier covers development |
+| Vertex AI trend model | custom job ~$0.10 per run (e2-standard-8, ~20 min); pipeline ~$0.20–0.30 per run; nothing when idle |
 | VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |
 | Apify Starter | $19 credit / month (personal) |
