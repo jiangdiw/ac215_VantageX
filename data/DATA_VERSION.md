@@ -8,7 +8,7 @@ Each crawl creates an immutable snapshot `data/{raw,canonical}/<snapshot>/`, pus
 | Snapshot | Accounts | Window | Posts | Notes |
 |---|---|---|---|---|
 | `20261029-bluesky-api` | 50 (`data/accounts/bluesky_50.txt`) | 2026-06-28 → 2026-10-28 | 1839 | Bluesky public API, per account ≤200, reposts and replies skipped; 1615 kept after cleaning, 1398 labeled; loaded on VM `vantagex-ml` |
-| `20261012-pilot-backfill` (removed) | 30 X accounts | 2026-04-12 → 2026-10-11 | 3264 | X data, removed from the bucket, VM index, local copies and git on 2026-10-29 |
+| `20261012-pilot-backfill` (removed) | 30 X accounts | 2026-04-12 → 2026-10-11 | 3264 | X data, removed from the bucket, VM index, local copies and git on 2026-10-29, from the VM disk and Cloud SQL on 2026-11-02, and from Apify, the Cloud SQL backups and the git history on 2026-11-09 |
 
 ## What each container reads
 

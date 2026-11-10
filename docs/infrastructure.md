@@ -18,7 +18,7 @@ flowchart LR
     CRAWL["Crawl job<br/>make crawl"]
     INGEST["Ingest job<br/>clean, label, chunk, embed"]
   end
-  APIFY["Apify actor<br/>xquik/x-tweet-scraper"]
+  BSKY["Bluesky public API<br/>public.api.bsky.app"]
   CLAUDE["Anthropic API<br/>Claude"]
 
   B -->|HTTPS| W
@@ -26,7 +26,7 @@ flowchart LR
   W -->|server-side HTTPS| API
   API --> VM
   API --> CLAUDE
-  CRAWL --> APIFY
+  CRAWL --> BSKY
   CRAWL -->|dvc push| GCS
   GCS -->|dvc pull| INGEST
   INGEST --> VM
@@ -83,7 +83,7 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<git sha>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
 | ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft`, `/materials` | Live |
 | Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
-| Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
+| Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | X post collection for the pilot; replaced by the Bluesky public API on 2026-10-29 | Removed from the pipeline; all runs and storages deleted 2026-11-09 ([x_data_deletion.md](x_data_deletion.md)) |
 
 ### Secret Manager (all replicated in us-central1 only, per the harvard.edu location policy)
 
@@ -241,4 +241,4 @@ Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` U
 | Secret Manager (6 secrets) | < $0.50 / month |
 | Cloud Run | pay per request; free tier covers development |
 | VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |
-| Apify Starter | $19 credit / month (personal) |
+| Apify Starter | not used since 2026-10-29 (personal plan) |

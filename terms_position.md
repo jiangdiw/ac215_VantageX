@@ -1,10 +1,14 @@
 # X Data: Terms, Position and Migration Plan
 
-VantageX (AC215). Last updated October 29, 2026. Not legal advice; the teaching staff's decision is final. Sources are listed at the end.
+VantageX (AC215). Last updated November 9, 2026. Not legal advice; the teaching staff's decision is final. Sources are listed at the end.
 
 After our TF raised the terms question on October 7, we reviewed X's and Apify's terms in detail, shared our analysis and a mitigation plan, kept the pilot small and private, and paused all X collection while the staff decided. On October 19 the teaching staff asked us to move to permitted sources. Our source-independent pipeline lets us switch to Bluesky and the other sources suggested with limited rework.
 
 **Update, October 29, 2026.** The switch to Bluesky is done. X data has been removed from the repo, from the data bucket (14 objects from the pilot and smoke snapshots, kept in GCS soft delete for about 7 days), from the VM's Chroma index, and from local copies, and the X account lists are removed from git. The Bluesky snapshot `20261029-bluesky-api` (50 accounts, 1,839 posts) is loaded on the VM and serves retrieval. Still open: the Cloud SQL `retrieval_run` and `draft_run` pilot rows, the Apify run datasets, and whether git history is rewritten to remove the old pilot files, which needs the team's decision. Removal to be performed.
+
+**Update, November 2, 2026.** Deletion is complete except for the two open items below. On the VM, a leftover copy of the pilot posts (`/var/lib/vantagex/{data,outputs}/20261012-pilot-backfill`) was deleted; the Chroma database file was compacted and the peer collection rebuilt from its own Bluesky records, so no deleted X records or vectors remain on disk (Bluesky records verified unchanged). In Cloud SQL, the 24 `retrieval_run` and 12 `draft_run` pilot rows were deleted; daily backups that contain them expire by November 10. The bucket's soft-deleted X objects are purged on November 5. Still open: the Apify run datasets (to be deleted by the account owner), and git history, which keeps handles, post IDs and links but no post text. The `milestone2` branch is the MS2 submission and stays unchanged.
+
+**Update, November 9, 2026.** Javier authorized deleting everything related to X, including the git history, and the deletion is complete. All Apify runs and storages were deleted; the GCS soft-delete purge was verified; the three Cloud SQL backups that still held the pilot rows were deleted by hand, because GCP billing was briefly off and they would not have expired on November 10; and the history of `main`, `milestone2` and `milestone3` was rewritten and force-pushed without the X account lists, the X retrieval example, the MS2 demo video (it showed X post text) and the per-post engagement numbers in the MS2 slides. Details: [docs/x_data_deletion.md](docs/x_data_deletion.md).
 
 ## 1. X and Apify terms, and our position
 
