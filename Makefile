@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-trends test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-train sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-collect test-trends test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -81,7 +81,9 @@ collect-check:
 #   make trends-push SNAPSHOT=20261102               # a version in the local data/trends_store
 # Trend model (src/trends; see src/trends/README.md). Example, after dvc pull data/trends-20261102.dvc:
 #   make trends-features SNAPSHOT=20261102   # outputs/trends/<SNAPSHOT>/features + features-null0..4 (~4 min)
+#   make trends-categorize SNAPSHOT=20261102 # outputs/trends/<SNAPSHOT>/categories: name categories, local LLM
 #   make trends-train SNAPSHOT=20261102      # outputs/trends/<SNAPSHOT>/model; logs to W&B (offline without a key)
+#   make trends-train SNAPSHOT=20261102 ARGS="--feature-set cross_name_cat --categories outputs/trends/20261102/categories"
 TRENDS = PYTHONPATH=src/trends uv run --project src/trends --python 3.12 --extra track python -m trends
 NULL_SEEDS ?= 0 1 2 3 4
 trends-features:
@@ -91,6 +93,12 @@ trends-features:
 		$(TRENDS) features --data $(or $(DATA),data/trends/$(SNAPSHOT)) \
 			--out outputs/trends/$(SNAPSHOT)/features-null$$s --null-seed $$s $(ARGS) & \
 	done; wait
+
+trends-categorize:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-categorize SNAPSHOT=<name>"; exit 1)
+	PYTHONPATH=src/trends uv run --project src/trends --python 3.12 --extra llm python -m trends categorize \
+		--data $(or $(DATA),data/trends/$(SNAPSHOT)) --out outputs/trends/$(SNAPSHOT)/categories \
+		--features outputs/trends/$(SNAPSHOT)/features $(foreach s,$(NULL_SEEDS),outputs/trends/$(SNAPSHOT)/features-null$(s)) $(ARGS)
 
 trends-train:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-train SNAPSHOT=<name>"; exit 1)

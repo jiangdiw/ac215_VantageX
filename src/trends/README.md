@@ -47,6 +47,7 @@ dvc pull data/trends-20261102.dvc               # once
 make trends-features SNAPSHOT=20261102           # ~4 minutes: features + 5 null versions (features-null0..4)
 make trends-train SNAPSHOT=20261102              # ~1 minute: evaluation, gate, final model, W&B run
 make test-trends                                 # synthetic tests, incl. "features never read the future"
+make trends-categorize SNAPSHOT=20261102        # optional, ~17 min on an M4 Max: name categories from a local LLM
 ```
 
 W&B: put `WANDB_API_KEY` (and `WANDB_ENTITY` for a team) in your shell or the git-ignored `.env`; without a key the run is recorded offline under `outputs/wandb/` and can be uploaded later with `wandb sync outputs/wandb/wandb/offline-run-*`. `--no-track` turns tracking off. `make trends-train` exits with status 3 when the gate fails, so a pipeline can stop there.
@@ -70,7 +71,7 @@ Settings (`trends/config.py`, `trends/train.py: TrainParams`) can be overridden,
 
 **Label robustness**: with 0.3 or 0.7 instead of 0.5 the positive rate is 19.6% or 9.1%, and 95% of labels stay the same.
 
-**Name quality** (random sample of 80 candidates, judged by hand): about two thirds are names of specific things (Qwen3-VL, HunyuanVideo, TabArena, ComfyUI, KiCad, DeepSeek-V4.1). Noise by source: arXiv about half generic technical acronyms (ELBO, FDR, ANOVA, CUSUM); GitHub a few generic terms (P2P, PPT); Hugging Face mostly real models, but fine-tune variants are not always merged into their family (`Qwen3.8-27B-Uncensored` next to `Qwen3.8`) and some template clones remain (`Annoy-PyEdu-Rs`). A name-category feature from a small local LLM (model, method, dataset/benchmark, tool, company, event, generic term) is planned to separate these.
+**Name quality** (random sample of 80 candidates, judged by hand): about two thirds are names of specific things (Qwen3-VL, HunyuanVideo, TabArena, ComfyUI, KiCad, DeepSeek-V4.1). Noise by source: arXiv about half generic technical acronyms (ELBO, FDR, ANOVA, CUSUM); GitHub a few generic terms (P2P, PPT); Hugging Face mostly real models, but fine-tune variants are not always merged into their family (`Qwen3.8-27B-Uncensored` next to `Qwen3.8`) and some template clones remain (`Annoy-PyEdu-Rs`). A name-category feature from a small local LLM was tried to separate these; it did not improve the model (see [Name categories](#name-categories-from-a-local-llm-ablation-not-used)).
 
 ## Model (workstream 3)
 
@@ -114,3 +115,39 @@ Gate passed: logistic regression, 2.0 null standard deviations above the null me
 - Largest weights: Hugging Face surfacing (−; model releases fade), name length (−), acronym (−; generic acronyms), already on Bluesky (−), surfaced first elsewhere (+, spreading from another platform), has a digit (+).
 
 Top-50 instead of top-20 candidates (1,698 labeled rows) did not help: the null runs rose too (0.69 for all features on one seed). A second null seed alone moved the all-features null AUC from 0.57 to 0.64, which is why the gate uses 5 seeds.
+
+### Name categories from a local LLM (ablation, not used)
+
+`python -m trends categorize` (`make trends-categorize`) asks a small local open model what kind of thing each
+candidate name is: model, method, dataset/benchmark, tool, organization, hardware, generic term, other.
+
+| Step | Detail |
+|---|---|
+| LLM | Qwen3-4B-Instruct-2507 (July 2025) through Hugging Face `transformers`, local (Apple GPU / CUDA / CPU). Released before the data window (November 2025), so it cannot know which names later became popular |
+| Context | up to 5 of the earliest arXiv / Hacker News / GitHub / Hugging Face items mentioning the name, all from weeks before its first candidate week; no Bluesky text |
+| Answer | the probability of each category letter as the first answer token (one forward pass, no sampling: reproducible) |
+| Output | `outputs/trends/<snapshot>/categories/categories.parquet` (name, category, probabilities; no text), cached per name; `category_card.json`; `contexts.jsonl.gz` for spot checks |
+| Memory | only the last position's logits, batches of 4, PyTorch capped at 40% of memory on Apple GPUs. The first version (all positions, batches of 16) filled a 36 GB Mac |
+| Feature set | `cross_name_cat` = `cross_name` + one-hot `cat_*`: `make trends-train SNAPSHOT=20261102 ARGS="--feature-set cross_name_cat --categories outputs/trends/20261102/categories --out outputs/trends/20261102/model-cat"` |
+
+**Categories on 20261102** (2,542 names: the real candidates plus those of the 5 null versions): method 660,
+model 560, generic 512, tool 435, dataset 213, other 76, organization 59, hardware 27. On 8 hand-picked names
+(ELBO, ANOVA, GRPO, Qwen3-VL, ComfyUI, SWE-bench, H100, Anthropic) all were right; on a random 40 about 3 in 4
+were right (wrong: AIME25 as a method, TimesFM as a dataset, GPT-5 as other, NLI as a dataset). The model is
+nearly always certain (median top probability 1.0), so the probabilities carry no more than the label.
+
+**Rule fixed before the run**: keep the categories only if the real ROC-AUC rises and the gap over the null
+runs does not shrink.
+
+| Features | Real ROC-AUC [95% CI] | Null ROC-AUC (5 seeds) | Gap in null sd | Gate |
+|---|---|---|---|---|
+| `cross_name` (default) | **0.656** [0.58–0.73] | 0.525 ± 0.064 | 2.0 | passed |
+| `cross_name_cat` | 0.624 [0.54–0.71] | 0.540 ± 0.101 | 0.8 | failed |
+
+So the categories are **not used**. Why they do not help: the category mostly repeats the source (389 of 468
+Hugging Face candidates are "model", which `src_huggingface` already says), and within a source the lasting
+rates of the categories are close (arXiv: generic 14%, method 16%, dataset 17% of 125–172 candidates; the
+higher "model" rate on arXiv rests on 26 candidates). Generic terms do not fade more than named methods. Eight
+more columns on 1,120 labeled rows mainly let the model fit small groups (the largest new weight is
+`cat_hardware`, 10 candidates, none lasting), which raised the null runs. The module stays for later data
+versions with more labeled candidates.

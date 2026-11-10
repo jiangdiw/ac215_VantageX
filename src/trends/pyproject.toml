@@ -15,6 +15,10 @@ dependencies = [
 gcs = ["google-cloud-storage>=2.16"]
 # Experiment tracking with Weights & Biases (offline mode without WANDB_API_KEY).
 track = ["wandb>=0.19"]
+llm = [
+    "torch>=2.4",
+    "transformers>=4.51",
+]
 
 [dependency-groups]
 dev = ["pytest>=8"]

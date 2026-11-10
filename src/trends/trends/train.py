@@ -43,6 +43,7 @@ from sklearn.preprocessing import StandardScaler
 
 from . import __version__
 from .build import git_commit
+from .categorize import CATEGORY_COLUMNS, add_features
 from .features import FEATURE_COLUMNS
 
 MODEL_VERSION = "lasting.v1"
@@ -50,7 +51,9 @@ MODEL_VERSION = "lasting.v1"
 CROSS_PLATFORM = ["n_sources_cross", "n_sources_ever", "first_seen_here", "code_not_social", "log_cross_arxiv",
                   "log_cross_hackernews", "log_cross_github", "log_cross_huggingface", "log_cross_bluesky"]
 NAME = ["src_arxiv", "src_hackernews", "src_github", "src_huggingface", "has_digit", "name_length", "is_acronym"]
-FEATURE_SETS = {"cross_name": CROSS_PLATFORM + NAME, "all": list(FEATURE_COLUMNS)}
+FEATURE_SETS = {"cross_name": CROSS_PLATFORM + NAME, "all": list(FEATURE_COLUMNS),
+                # + name category from a local LLM (python -m trends categorize); needs --categories
+                "cross_name_cat": CROSS_PLATFORM + NAME + CATEGORY_COLUMNS}
 
 
 @dataclass(frozen=True)
@@ -198,11 +201,17 @@ def evaluate(cands: pd.DataFrame, embargo: int, p: TrainParams) -> tuple[pd.Data
     return (pd.concat(parts) if parts else lab.iloc[:0]), fold_info
 
 
-def null_summary(null_dirs: list[str], embargo: int, p: TrainParams) -> dict | None:
+def read_candidates(folder: str | Path, categories: pd.DataFrame | None = None) -> pd.DataFrame:
+    cands = pd.read_parquet(Path(folder) / "candidates.parquet")
+    return add_features(cands, categories) if categories is not None else cands
+
+
+def null_summary(null_dirs: list[str], embargo: int, p: TrainParams,
+                 categories: pd.DataFrame | None = None) -> dict | None:
     """ROC-AUC of every scorer on each null version, with mean and standard deviation."""
     runs = []
     for folder in null_dirs:
-        oof, _ = evaluate(pd.read_parquet(Path(folder) / "candidates.parquet"), embargo, p)
+        oof, _ = evaluate(read_candidates(folder, categories), embargo, p)
         if len(oof) and oof["y"].nunique() == 2:
             runs.append({n: v["roc_auc"] for n, v in summarize(oof, scorer_names(), p, full=False).items()})
     if not runs:
@@ -295,23 +304,32 @@ def _flat(prefix: str, metrics: dict[str, dict]) -> dict[str, float]:
 # --- main -----------------------------------------------------------------------------------------------------
 
 def run(features_dir: str, out: str, null_dirs: list[str] | str | None = None, p: TrainParams = TrainParams(),
-        track: bool = True, project: str = "vantagex-trends", log=print) -> dict:
+        track: bool = True, project: str = "vantagex-trends", log=print, categories: str | None = None) -> dict:
     started = time.time()
     if isinstance(null_dirs, str):
         null_dirs = [null_dirs]
     null_dirs = list(null_dirs or [])
     fdir = Path(features_dir)
     card = json.loads((fdir / "data_card.json").read_text())
-    cands = pd.read_parquet(fdir / "candidates.parquet")
     label = card["params"]
     embargo = p.embargo_weeks if p.embargo_weeks is not None else label["label_skip"] + label["label_span"]
     cols = FEATURE_SETS[p.feature_set]
+    cat_table, cat_card = None, None
+    if categories:
+        cat_table = pd.read_parquet(Path(categories) / "categories.parquet")
+        card_path = Path(categories) / "category_card.json"
+        cat_card = json.loads(card_path.read_text()) if card_path.exists() else {}
+    elif set(CATEGORY_COLUMNS) & set(cols):
+        raise ValueError(f"feature set '{p.feature_set}' needs --categories (python -m trends categorize)")
+    cands = read_candidates(fdir, cat_table)
     names = scorer_names()
     config = {"model_version": MODEL_VERSION, "data_version": card["data_version"],
               "features_version": card["features_version"],
               "cleaning": card["cleaning"].get("applied_here") or "pre-cleaned", "git_commit": git_commit(),
               "train": asdict(p), "embargo_weeks": embargo, "features": cols, "null_runs": len(null_dirs),
-              "label": card["label"], "feature_params": label}
+              "label": card["label"], "feature_params": label,
+              "categories": {k: cat_card.get(k) for k in ("category_version", "model", "max_context")}
+              if cat_card is not None else None}
     tracker = Tracker(track, project, config, tags=[card["data_version"], MODEL_VERSION, p.feature_set], log=log)
 
     log(f"evaluating on {card['data_version']}: {int(cands['labelable'].sum())} labeled candidates, "
@@ -320,7 +338,7 @@ def run(features_dir: str, out: str, null_dirs: list[str] | str | None = None, p
     real = summarize(oof, names, p)
     for info in fold_info:
         tracker.log({f"fold/{k}": v for k, v in info.items()})
-    null = null_summary(null_dirs, embargo, p) if null_dirs else None
+    null = null_summary(null_dirs, embargo, p, cat_table) if null_dirs else None
     best = max(MODELS, key=lambda m: real[m]["roc_auc"])
     gate = gate_check(real, null, best, p)
 
@@ -330,7 +348,7 @@ def run(features_dir: str, out: str, null_dirs: list[str] | str | None = None, p
     target.mkdir(parents=True, exist_ok=True)
     joblib.dump({"model": final, "features": cols, "feature_set": p.feature_set, "model_version": MODEL_VERSION,
                  "kind": best, "data_version": card["data_version"], "features_version": card["features_version"],
-                 "gate": gate, "trained_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+                 "gate": gate, "categories": config["categories"], "trained_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
                 target / "model.joblib")
     weights_model = final if best == "logistic_regression" else _logreg(p).fit(lab[cols], lab["y"])
     weights = pd.DataFrame({"feature": cols, "weight": weights_model[-1].coef_[0]}).sort_values(
@@ -341,6 +359,7 @@ def run(features_dir: str, out: str, null_dirs: list[str] | str | None = None, p
 
     metrics = {"model_version": MODEL_VERSION, "code_version": __version__, "data_version": card["data_version"],
                "features_version": card["features_version"], "feature_set": p.feature_set, "features": cols,
+               "categories": config["categories"],
                "git_commit": config["git_commit"],
                "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                "evaluation": {"scheme": "rolling origin", "embargo_weeks": embargo, "folds": fold_info,
@@ -384,6 +403,9 @@ def model_card(m: dict, weights: pd.DataFrame, card: dict) -> str:
         f"| {n} | {v['roc_auc']:.3f} [{v['roc_auc_ci95'][0]:.2f}–{v['roc_auc_ci95'][1]:.2f}] | "
         f"{v['roc_auc_p_value']:.3f} | {v['pr_auc']:.3f} | {v['precision_at_5']:.2f} | {v['precision_at_10']:.2f} | "
         f"{null_txt(n)} |" for n, v in r.items())
+    cats = m.get("categories")
+    cat_txt = (f"Name categories (`cat_*`) come from {cats['model']} ({cats['category_version']}), which saw only "
+               "items from before each name's first candidate week.\n" if cats else "")
     top = "\n".join(f"| {row.feature} | {row.weight:+.2f} |" for row in weights.head(10).itertuples())
     null_rule = (f"real ≥ null mean + {g.get('min_null_gap_sd')} × null sd over {g.get('null_runs')} null runs "
                  f"(gap {g.get('gap_in_null_sd'):.1f} sd)" if g.get("gap_in_null_sd") is not None
@@ -399,7 +421,7 @@ weeks {card['weeks']['first']} .. {card['weeks']['last']}. Features use only wee
 
 **Features.** Set `{m['feature_set']}`: {', '.join(m['features'])}. Burst-size features (z, counts and shares
 around the burst) are left out because they predict the label as well on date-shuffled data as on real data.
-
+{cat_txt}
 **Evaluation.** Rolling origin, {len(e['folds'])} test blocks of 4 weeks, training labels end at least
 {e['embargo_weeks']} weeks before each block. {e['test_rows']} test candidates, {e['test_positives']} lasting
 (base rate {e['base_rate']:.3f}). Null = the same pipeline on data with document weeks shuffled.
