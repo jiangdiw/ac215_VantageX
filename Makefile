@@ -103,6 +103,7 @@ trends-categorize:
 trends-train:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-train SNAPSHOT=<name>"; exit 1)
 	mkdir -p outputs/wandb
+	if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
 	WANDB_DIR=outputs/wandb $(TRENDS) train --features outputs/trends/$(SNAPSHOT)/features \
 		--null $(foreach s,$(NULL_SEEDS),outputs/trends/$(SNAPSHOT)/features-null$(s)) \
 		--out outputs/trends/$(SNAPSHOT)/model $(ARGS)
