@@ -21,12 +21,12 @@ Slides for the TF meeting: what we built, why, what's next. Times are targets; f
 
 | Question | Short answer | Source |
 |---|---|---|
-| Why rerun on Vertex if the laptop worked? | Required, and it proves reproducibility: fixed image + immutable data gave the same numbers; the pipeline makes weekly updates automatic | README §3–4 |
-| Why logistic regression? | Best held-out AUC (not significantly above GB), stable on 1,120 rows, weights explain each score | README §1, Design decisions |
+| Why rerun on Vertex if the laptop worked? | Required, and it proves reproducibility: fixed image + immutable data gave the same numbers; the pipeline makes weekly updates automatic | README §4–5 |
+| Why logistic regression? | Best held-out AUC (not significantly above GB), stable on 1,120 rows, weights explain each score | README §2, Design decisions |
 | What is the null test? | Same pipeline on data with document weeks shuffled within each source; a real signal must beat it by 2 sd | src/trends/README.md |
 | Why batch scoring, not online inference? | Inputs change weekly; serving a file is fast, cheap, no model in the API image | README Design decisions |
 | Is the score a probability? | No, a ranking score (balanced class weights); `/meta` gives precision vs base rate | API `/meta` |
-| Why no GPU / multi-GPU? | ~1k rows, logistic regression trains in seconds | README §3 |
+| Why no GPU / multi-GPU? | ~1k rows, logistic regression trains in seconds | README §4 |
 | How do you know features don't see the future? | Test `test_features_never_read_the_future`; embargo in folds; label window after t | src/trends/tests |
 | What happens if the new model is worse? | `train` exits 3, pipeline stops, the API keeps serving the last published file | pipeline.py |
-| Where are the logs? | Cloud Run → vantagex-trend-api → Logs, or the Logs Explorer query in README §7 | README §7 |
+| Where are the logs? | Cloud Run → vantagex-trend-api → Logs, or the Logs Explorer query in README §8 | README §8 |

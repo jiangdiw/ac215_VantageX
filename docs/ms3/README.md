@@ -51,7 +51,78 @@ flowchart LR
 The model's inputs are weekly counts over a whole data version, so scores are computed in batch once per data
 version and the API only reads the published file (see [Design decisions](#design-decisions)).
 
-## 1. The model
+## 1. Data preparation
+
+The team's MS3 plan split the work into eight workstreams; data preparation is workstreams 1 (collection from
+permitted sources) and 2 (topics, features and labels). The collection system was built first and the model's
+training table on top of it.
+
+### 1.1 Collection from five platforms
+
+Details: [src/collect/README.md](../../src/collect/README.md).
+
+| | |
+|---|---|
+| Sources and scope | **arXiv** (cs.CL, cs.LG, cs.AI: title, abstract, categories), **Hacker News** (stories with ≥ 10 points matching an AI word list), **GitHub** (repos with one of 16 AI topics, ≥ 2 stars, no forks), **Hugging Face** (models, datasets, spaces, Daily Papers, trending), **Bluesky** (public posts for 17 AI search terms, ≤ 300 per term per day) |
+| Access | Official public APIs only; rate limits respected (arXiv one request per 3 s, backoff on 429/5xx), contact address in the User-Agent; tokens in Secret Manager |
+| Schema | One row per item (`item.v1`): source, kind, id, title, text, url, tags, `created_at`, metrics (stars, likes, downloads, points …), the query that found it, when the collector saw it. No author names, handles or avatars |
+| Collection | 12-month backfill (2025-11-01 → 2026-11-01), then Cloud Run Job `collect-daily` (05:17 UTC) re-fetching recent windows; `collect-check` reports stale sources and failed windows |
+| Versioning | Cloud Run Job `collect-freeze` (Sundays) merges the raw files into a deduplicated, checksummed, **immutable data version** `gs://…/trends/frozen/<date>/` with a `manifest.json` (counts, coverage, sha256, cleaning settings); a version is pinned in git with DVC (`data/trends-20261102.dvc`) |
+| Container and tests | `src/collect/Dockerfile` (`python -m collect`, standard library only), 59 offline tests with a fake HTTP layer (`make test-collect`) |
+| First version `20261102` | 1,287,857 items: arXiv 109,168 · Hacker News 11,702 · GitHub 94,891 · Hugging Face 124,616 · Bluesky 947,480 |
+
+### 1.2 Cleaning
+
+Rules `clean.v1` ([src/collect/collect/clean.py](../../src/collect/collect/clean.py)) keep English, on-topic items:
+non-English Bluesky posts and GitHub repos are left out, and Bluesky posts found only through an ambiguous term
+(Llama, RAG, MCP, Gemini, Claude, GPT) must also contain a context word. `20261102` was frozen before the rules
+existed, so the trend model applies the same rules when it reads it (`src/trends/trends/cleaning.py` imports the
+collector's code) and records which rules it applied. It also drops items outside the 52-week window (back-dated
+Bluesky posts, Hugging Face models created before November 2025).
+
+| Source | Kept for the model | Left out |
+|---|---|---|
+| arXiv | 108,903 | 265 outside the window |
+| Hacker News | 11,665 | 37 outside the window |
+| GitHub | 89,705 | 4,908 non-English, 278 outside the window |
+| Hugging Face | 119,301 | 5,315 outside the window |
+| Bluesky | 584,172 | 225,776 non-English, 131,415 off-topic, 6,117 outside the window |
+
+### 1.3 From items to a training table
+
+Code and settings: [src/trends](../../src/trends/README.md) (`python -m trends features`, `make trends-features`).
+
+1. **Names.** Name-like terms are extracted per item (arXiv title + abstract, HN title, GitHub repo name +
+   description + topics, Hugging Face model id + model family + base-model tags, Bluesky text): terms with letters
+   and digits (`o1`, `Qwen3`), acronyms (`GRPO`), CamelCase (`DeepSeek`). Common acronyms, units, dates and YC batches
+   are dropped; spelling variants are merged (`Llama-3-8B-Instruct` → `llama3`, `GPT-5-6` → `gpt5.6`).
+2. **Weekly counts.** Documents per (source, week, name) over 52 complete weeks; 5,424 names with ≥ 10 documents
+   in one source.
+3. **Candidates.** Each week, the names entering a source's top-20 bursts (recent 2 weeks vs their share in the
+   8 weeks before). Candidate sources: arXiv, Hacker News, GitHub, Hugging Face. 1,479 candidates (1,359 names).
+4. **Features** from weeks before t only: cross-platform spread (sources mentioning the name in the last 4 weeks,
+   first seen here or elsewhere, mentions per source), where it surfaced, and the name itself (digit, length,
+   acronym); burst-size features are computed too but not used by the final model (see §2).
+5. **Label** from weeks t+4..t+11 only, in shares per 1,000 documents of the source (raw counts followed changes in
+   collection volume: GitHub tripled from December to March). 1,120 labeled candidates, 14.6% lasting; the last 12
+   weeks are unlabeled and are what the model scores.
+6. **Checks and data card.** Tests check that features never read the future, that a growing source does not make
+   names "lasting", and that the null version keeps weekly totals. Each build writes `data_card.json` (data version,
+   cleaning applied, rows per filter step, candidates, label rate, git commit) next to the tables. A hand check of
+   80 random candidates found about two thirds are names of specific things.
+
+### 1.4 Plan vs what was built
+
+| Plan (MS3 plan) | Built | Why |
+|---|---|---|
+| Topics = clusters of item embeddings (Qwen + Chroma) | Topics = **names** (models, methods, tools) | The trend exploration found new names are caught 0–2 weeks after they appear, while cluster-level topics did not predict |
+| Label "take off": volume in the next 14 days ≥ 2× the previous 4 weeks | Label "**lasting**": share 4–11 weeks later ≥ half the burst share and ≥ 2× the earlier share | The take-off label scored higher on date-shuffled data than on real data; predicting a hit before it appears was not possible |
+| Sources: arXiv, Hugging Face, GitHub first, HN second, Bluesky not needed | All five collected; Bluesky used as a **feature only** | Bluesky shows whether a name has reached social media, but its collection is capped per query, so its counts are not volumes |
+| Growth features + growth-rate baseline | Growth / burst baselines kept; the model uses cross-platform and name features | Burst features predict shuffled data as well as real data (§2) |
+| Evaluation: time split, precision, days early | Rolling-origin split with embargo, ROC-AUC with CI and permutation p, null test, top-k precision | Lead time does not apply to the lasting question; the null test guards against artefacts |
+| Pipeline registers the model | Model saved with each run in GCS and as a versioned W&B artifact; scores published for the API | The API serves batch scores, so a Vertex AI endpoint is not needed |
+
+## 2. The model
 
 Details and all numbers: [src/trends/README.md](../../src/trends/README.md).
 
@@ -89,7 +160,7 @@ Findings worth knowing:
   score to 0.624 and failed the gate; kept as an optional module, not used.
 - The signal is real but weak (top-5 precision 13% vs a 10% base rate); one year of data, wide intervals.
 
-## 2. Experiment tracking (Weights & Biases)
+## 3. Experiment tracking (Weights & Biases)
 
 Every `train` run logs to project `xiaoruoqi01-harvard-university/vantagex-trends`: config (data version,
 features version, cleaning version, git commit, feature set, all training parameters, label definition), per-block
@@ -111,7 +182,7 @@ from Secret Manager (`vantagex-wandb-api-key`), never from the job spec.
 ![W&B run overview (Vertex AI host)](images/wandb_run_overview.webp)
 ![W&B config and summary](images/wandb_run_config_summary.webp)
 
-## 3. Serverless training on Vertex AI
+## 4. Serverless training on Vertex AI
 
 ```bash
 make trends-image                                   # Cloud Build -> …/vantagex/trends:<git sha>
@@ -130,7 +201,7 @@ make trends-vertex-job SNAPSHOT=20261102            # ARGS=--dry-run prints the 
 ![Vertex AI custom jobs](images/vertex_custom_job_list.webp)
 ![Vertex AI custom job details](images/vertex_custom_job_detail.webp)
 
-## 4. ML workflow: Vertex AI pipeline
+## 5. ML workflow: Vertex AI pipeline
 
 ```bash
 make trends-pipeline SNAPSHOT=20261102              # ARGS=--no-publish keeps the served file; --dry-run prints it
@@ -153,7 +224,7 @@ weekly freeze has produced only one version so far.
 
 ![Vertex AI pipeline run](images/vertex_pipeline_run.webp)
 
-## 5. Serverless deployment: Cloud Run
+## 6. Serverless deployment: Cloud Run
 
 ```bash
 make trend-api-image                                # Cloud Build -> …/vantagex/trend-api:<git sha>
@@ -171,7 +242,7 @@ make trend-api-deploy TAG=<git sha>                 # gcloud run deploy vantagex
 
 All resources, accounts and permissions: [docs/infrastructure.md](../infrastructure.md).
 
-## 6. The API
+## 7. The API
 
 Reference with request and response fields: [src/trend_api/README.md](../../src/trend_api/README.md); OpenAPI:
 [/docs](https://vantagex-trend-api-977384219102.us-central1.run.app/docs).
@@ -195,7 +266,7 @@ The API serves names, counts and scores only, never item text.
 
 ![curl against the live API](images/api_curl_response.webp)
 
-## 7. Monitoring
+## 8. Monitoring
 
 | What | Where |
 |---|---|
@@ -206,13 +277,13 @@ The API serves names, counts and scores only, never item text.
 | Training and pipeline runs | W&B project (metrics, gate, artifacts); Vertex AI console (per-step status and logs) |
 | Model quality over time | the gate on every pipeline run; null-test gap and evaluation in `/meta` |
 
-Optional log-based metric for names users look up that were not scored (not created yet):
+Not done from the plan: an alert and a dashboard. Optional log-based metric for names users look up that were not scored (not created yet):
 `gcloud logging metrics create trend_api_names_not_found --log-filter 'resource.type="cloud_run_revision" AND resource.labels.service_name="vantagex-trend-api" AND jsonPayload.event="request" AND jsonPayload.endpoint="trend" AND jsonPayload.found=false'`.
 
 ![Cloud Logging: request entries](images/cloud_logging_requests.webp)
 ![Cloud Run: one structured log entry](images/cloud_run_log_detail.webp)
 
-## 8. Tests
+## 9. Tests
 
 ```bash
 make test-trends        # 33 tests: names, features never read the future, labels, null test, folds/embargo,
@@ -242,12 +313,3 @@ All tests use synthetic data. The pipeline compile test runs when the `pipeline`
 - The score ranks names but is not a calibrated probability; 35 lasting names in the test period, so wide intervals.
 - About a third of candidates are generic acronyms or model-variant ids (rule-based name extraction).
 - Show the trend lists in the web app next to the drafting workspace (MS4).
-
-## Who did what (trend model)
-
-| Part | Commits by |
-|---|---|
-| Features, label, training and evaluation, scoring, trend API (A–D) | Ruoqi Xiao (RuoqiXiao) |
-| Container, Vertex AI custom job and pipeline, Cloud Run deployment, monitoring, MS3 evidence (E–G) | Chiver Wan (Chiver) |
-
-Both worked on the design together; trend data collection (`src/collect`) is by Diwen.
