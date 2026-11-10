@@ -4,6 +4,7 @@ python -m trends features --data <version folder or gs://...> --out <folder> [--
 python -m trends categorize --data <version> --features <features folder> [<null folders> ...] --out <folder>
 python -m trends train --features <features folder> --null <null folder> [<null folder> ...] --out <model folder>
     [--categories <categorize folder>]
+python -m trends score --features <features folder> --model <model folder> --out <trends.json>
 """
 from __future__ import annotations
 
@@ -47,6 +48,12 @@ def main(argv: list[str] | None = None) -> int:
         default = f.default
         kind = str if isinstance(default, str) else float if isinstance(default, float) else int
         tr.add_argument(f"--{f.name.replace('_', '-')}", type=kind, default=None)
+    sc = sub.add_parser("score", help="score recently surfaced names with a saved model; write trends.json")
+    sc.add_argument("--features", required=True, help="output folder of `features` (real data)")
+    sc.add_argument("--model", required=True, help="output folder of `train`")
+    sc.add_argument("--out", required=True, help="trends.json path, e.g. outputs/trends/20261102/trends.json")
+    sc.add_argument("--series-weeks", type=int, default=16, help="weeks of counts per name in the file")
+    sc.add_argument("--allow-failed-gate", action="store_true", help="publish scores of a model that failed its gate")
     args = parser.parse_args(argv)
 
     if args.command == "features":
@@ -57,6 +64,14 @@ def main(argv: list[str] | None = None) -> int:
         from . import categorize
         categorize.run(args.data, args.features, args.out, model_id=args.model or categorize.DEFAULT_MODEL,
                        max_context=args.max_context, cache_dir=args.cache_dir)
+    elif args.command == "score":
+        from . import score
+        try:
+            score.run(args.features, args.model, args.out, series_weeks=args.series_weeks,
+                      allow_failed_gate=args.allow_failed_gate)
+        except score.ScoreError as exc:
+            print(f"score: {exc}")
+            return 4
     elif args.command == "train":
         from . import train
         overrides = {f.name: getattr(args, f.name) for f in fields(train.TrainParams)

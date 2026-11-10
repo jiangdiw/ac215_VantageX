@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-trends test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-collect test-trends test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -83,6 +83,7 @@ collect-check:
 #   make trends-features SNAPSHOT=20261102   # outputs/trends/<SNAPSHOT>/features + features-null0..4 (~4 min)
 #   make trends-categorize SNAPSHOT=20261102 # outputs/trends/<SNAPSHOT>/categories: name categories, local LLM
 #   make trends-train SNAPSHOT=20261102      # outputs/trends/<SNAPSHOT>/model; logs to W&B (offline without a key)
+#   make trends-score SNAPSHOT=20261102      # outputs/trends/<SNAPSHOT>/trends.json: scores served by src/trend_api
 #   make trends-train SNAPSHOT=20261102 ARGS="--feature-set cross_name_cat --categories outputs/trends/20261102/categories"
 TRENDS = PYTHONPATH=src/trends uv run --project src/trends --python 3.12 --extra track python -m trends
 NULL_SEEDS ?= 0 1 2 3 4
@@ -107,6 +108,11 @@ trends-train:
 	WANDB_DIR=outputs/wandb $(TRENDS) train --features outputs/trends/$(SNAPSHOT)/features \
 		--null $(foreach s,$(NULL_SEEDS),outputs/trends/$(SNAPSHOT)/features-null$(s)) \
 		--out outputs/trends/$(SNAPSHOT)/model $(ARGS)
+
+trends-score:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-score SNAPSHOT=<name>"; exit 1)
+	$(TRENDS) score --features outputs/trends/$(SNAPSHOT)/features --model outputs/trends/$(SNAPSHOT)/model \
+		--out outputs/trends/$(SNAPSHOT)/trends.json $(ARGS)
 
 trends-push:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-push SNAPSHOT=<name>"; exit 1)
