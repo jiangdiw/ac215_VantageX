@@ -1,0 +1,20 @@
+[project]
+name = "vantagex-trend-api"
+version = "0.1.0"
+description = "Trend API: serves the trend model's scores (trends.json from src/trends) over HTTP"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "google-cloud-storage>=2.16",
+    "pydantic>=2.7",
+    "uvicorn[standard]>=0.30",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.27", "pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

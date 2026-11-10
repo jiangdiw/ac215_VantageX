@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-trends test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -13,6 +13,10 @@ down:
 
 test:
 	python3 -m unittest discover -s tests -v
+
+# trend API tests (synthetic trends.json)
+test-trend-api:
+	cd src/trend_api && uv run --python 3.12 pytest -q
 
 # ML API tests (in-memory Chroma, mock drafter)
 test-api:
@@ -36,6 +40,7 @@ lock:
 	cd src/retrieve && uv lock
 	cd src/crawl && uv lock
 	cd src/collect && uv lock
+	cd src/trend_api && uv lock
 	cd src/api && uv lock
 	cd src/trends && uv lock
 
@@ -113,6 +118,12 @@ trends-score:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-score SNAPSHOT=<name>"; exit 1)
 	$(TRENDS) score --features outputs/trends/$(SNAPSHOT)/features --model outputs/trends/$(SNAPSHOT)/model \
 		--out outputs/trends/$(SNAPSHOT)/trends.json $(ARGS)
+
+# Trend API on :8081 serving outputs/trends/<SNAPSHOT>/trends.json (make trends-score first)
+trend-api-dev:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trend-api-dev SNAPSHOT=<name>"; exit 1)
+	cd src/trend_api && TRENDS_JSON=../../outputs/trends/$(SNAPSHOT)/trends.json \
+		uv run --python 3.12 uvicorn app.main:app --port 8081 --no-access-log
 
 trends-push:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-push SNAPSHOT=<name>"; exit 1)

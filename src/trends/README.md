@@ -116,6 +116,23 @@ Gate passed: logistic regression, 2.0 null standard deviations above the null me
 
 Top-50 instead of top-20 candidates (1,698 labeled rows) did not help: the null runs rose too (0.69 for all features on one seed). A second null seed alone moved the all-features null AUC from 0.57 to 0.64, which is why the gate uses 5 seeds.
 
+## Scores for the trend API
+
+`python -m trends score` (`make trends-score SNAPSHOT=20261102`) scores the candidates whose label is not known
+yet (the last 12 weeks and week "now": 359 detections of 345 names on 20261102, 27 detected this week) with the
+saved model and writes `outputs/trends/<snapshot>/trends.json` (schema `trends.v1`), which
+[src/trend_api](../trend_api/README.md) serves.
+
+| Part | Content |
+|---|---|
+| `meta` | as-of week, data / features / model versions, W&B run, gate and evaluation numbers, label definition, how to read the score |
+| `items` | one per (name, source, detected week), ranked by `lasting_score`, with burst z, sources in the last 4 weeks and the 3 strongest reasons: each feature's contribution to the logistic-regression log-odds (standardized value × weight), described by the row's own value ("spread here from another source", "name is an acronym") |
+| `series` | weekly documents per source for the last 16 weeks (counts only) |
+
+The score ranks names; it is not a calibrated probability (balanced class weights). The command refuses a model
+that failed its gate (`--allow-failed-gate` overrides) or was trained on another features version, and exits
+with status 4, so a pipeline does not publish untested scores.
+
 ### Name categories from a local LLM (ablation, not used)
 
 `python -m trends categorize` (`make trends-categorize`) asks a small local open model what kind of thing each
