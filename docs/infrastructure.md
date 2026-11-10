@@ -75,6 +75,7 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 |---|---|---|---|---|
 | GCP project | `vantagex-ac-215` (number 977384219102, "VantageX - AC 215") | org harvard.edu | Billed to the course education credits | Live |
 | GCS bucket | `gs://vantagex-ac215-data` | US multi-region, private | DVC remote `gs://vantagex-ac215-data/dvc_store` | Live |
+| GCS bucket | `gs://vantagex-ac215-pipelines` | us-central1, private (public access prevention, uniform access), objects deleted after 30 days | Vertex AI's own files for the trend model: `staging/`, `pipeline_root/` (run metadata). Separate because the pipeline service requires bucket-wide read/write on `pipeline_root` for its service account | Live |
 | Cloud SQL instance | `vantagex-db` · connection `vantagex-ac-215:us-central1:vantagex-db` | us-central1-a | Postgres 17, `db-f1-micro`, 10 GB SSD, daily backups 08:00 UTC, deletion protection, IAM DB auth on | Live |
 | Cloud SQL database | `vantagex` (on `vantagex-db`) | | App data (Drizzle migrations in `src/frontend/drizzle/`) | Live |
 | Artifact Registry | `us-central1-docker.pkg.dev/vantagex-ac-215/vantagex` | us-central1 | Container images `web`, `api`, `ingest`, `collect`, `trends`, `trend-api` (tag = git short sha), built with Cloud Build | Live |
@@ -88,7 +89,7 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs | Live |
 | Cloud Run jobs | `collect-daily`, `collect-freeze`, `collect-check`, `collect-backfill` | us-central1 | Trend data collection from arXiv, Hacker News, GitHub, Hugging Face, Bluesky; image `collect:latest` (`src/collect`) | Live |
 | Cloud Scheduler | `collect-daily-trigger` (05:17 UTC), `collect-freeze-trigger` (Sun 09:47 UTC), `collect-check-trigger` (11:23 UTC) | us-central1 | Starts the jobs above | Live |
-| GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`); trend model: `runs/vertex/<snapshot>-<time>/` (custom job), `runs/pipeline/<snapshot>-<time>/` (pipeline), `serving/latest/trends.json` (served by the trend API), `pipeline_root/`, `vertex_staging/` | Live |
+| GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`); trend model: `runs/vertex/<snapshot>-<time>/` (custom job), `runs/pipeline/<snapshot>-<time>/` (pipeline), `serving/latest/trends.json` (served by the trend API) | Live |
 | Service account | `vantagex-trends@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend model's Vertex AI custom job and pipeline (`src/trends/vertex`) | Live |
 | Service account | `vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of Cloud Run `vantagex-trend-api` | Live |
 | Vertex AI custom jobs | `trends-train-<snapshot>-<time>` | us-central1 | One-off training run: features (+5 null versions) → train (gate, W&B) → score; image `trends:<git sha>`, e2-standard-8, no GPU | Created per run |
@@ -120,7 +121,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | 5 team members | Project Owner |
 | `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 4 secrets |
 | `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
-| `vantagex-trends` | `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
+| `vantagex-trends` | `roles/storage.objectAdmin` on bucket `vantagex-ac215-pipelines`, `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
 | `vantagex-trend-api` | `roles/storage.objectViewer` on the bucket with condition `trends-serving-prefix` (objects under `trends/serving/` only) |
 
 ## Containers
@@ -202,7 +203,7 @@ gcloud builds submit src/ingest   --tag us-central1-docker.pkg.dev/vantagex-ac-2
 make trends-image                 # gcloud builds submit src --config src/trends/cloudbuild.yaml (needs src/collect too)
 make trend-api-image              # gcloud builds submit src/trend_api --tag …/trend-api:$TAG
 ```
-Each service has a `.gcloudignore` so only source is uploaded. The make targets pass `--suppress-logs`: streaming build logs to the terminal fails for this project (default logs bucket) even when the build succeeds; check with `gcloud builds list --limit 3`. Use the default (global) build pool; the regional pool
+Each service has a `.gcloudignore` so only source is uploaded. Streaming build logs to the terminal fails for this project (default logs bucket) even when the build succeeds, so `make trends-image` / `make trend-api-image` submit with `--async` and wait for the status (`src/trends/vertex/cloud_build.sh`); build logs are in Console → Cloud Build → History. Use the default (global) build pool; the regional pool
 queued indefinitely for this project.
 
 ### Web app (Cloud Run)

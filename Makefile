@@ -130,9 +130,9 @@ TAG ?= $(shell git rev-parse --short HEAD)
 REGISTRY = us-central1-docker.pkg.dev/vantagex-ac-215/vantagex
 TRENDS_SUBMIT = cd src/trends && uv run --python 3.12 --group pipeline python vertex/submit.py
 trends-image:
-	gcloud builds submit src --config src/trends/cloudbuild.yaml --substitutions=_TAG=$(TAG) --suppress-logs
+	sh src/trends/vertex/cloud_build.sh src --config src/trends/cloudbuild.yaml --substitutions=_TAG=$(TAG)
 trend-api-image:
-	gcloud builds submit src/trend_api --tag $(REGISTRY)/trend-api:$(TAG) --suppress-logs
+	sh src/trends/vertex/cloud_build.sh src/trend_api --tag $(REGISTRY)/trend-api:$(TAG)
 trends-vertex-job:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-vertex-job SNAPSHOT=<name> [ARGS=--dry-run]"; exit 1)
 	$(TRENDS_SUBMIT) job --snapshot $(SNAPSHOT) --tag $(TAG) $(ARGS)

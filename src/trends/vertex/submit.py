@@ -21,8 +21,12 @@ REGION = "us-central1"
 BUCKET = "vantagex-ac215-data"
 SERVICE_ACCOUNT = f"vantagex-trends@{PROJECT}.iam.gserviceaccount.com"
 IMAGE = f"{REGION}-docker.pkg.dev/{PROJECT}/vantagex/trends"
-STAGING = f"gs://{BUCKET}/trends/vertex_staging"
-PIPELINE_ROOT = f"gs://{BUCKET}/trends/pipeline_root"
+# Vertex AI's own files (staging, pipeline run metadata) go to a separate bucket: the pipeline service checks
+# bucket-wide read/write on pipeline_root and ignores the trends/ prefix condition vantagex-trends has on the data
+# bucket. Objects there are deleted after 30 days. Data, models and scores stay in gs://vantagex-ac215-data/trends/.
+VERTEX_BUCKET = "vantagex-ac215-pipelines"
+STAGING = f"gs://{VERTEX_BUCKET}/staging"
+PIPELINE_ROOT = f"gs://{VERTEX_BUCKET}/pipeline_root"
 SERVING_JSON = f"gs://{BUCKET}/trends/serving/latest/trends.json"
 WANDB_SECRET = f"projects/{PROJECT}/secrets/vantagex-wandb-api-key/versions/latest"
 
