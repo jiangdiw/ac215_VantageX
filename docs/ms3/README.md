@@ -51,6 +51,53 @@ flowchart LR
 The model's inputs are weekly counts over a whole data version, so scores are computed in batch once per data
 version and the API only reads the published file (see [Design decisions](#design-decisions)).
 
+## Before building: trend exploration
+
+Full report: [experiments/trend_exploration/README.md](../../experiments/trend_exploration/README.md).
+
+Before the build (2026-10-27 to 10-29, free APIs and local compute, $0), we tested whether the trend design in the
+MS3 plan would work. The exploration used different data from the model below: arXiv cs.CL (40,499 papers) and
+Hacker News (112,562 stories) from 2023-07 to 2025-06, plus GitHub and Hugging Face Daily Papers samples. Six known
+events were fixed in advance as test cases (DPO, Mamba, KAN, o1, MCP, DeepSeek-R1/GRPO); the detectors never saw the
+list. Every result was compared with the same method on date-shuffled data (or random vectors), not only with 0.5.
+
+### What was tested
+
+| Question | Method | Result |
+|---|---|---|
+| Can we predict the next hit **before** it appears? | Signal for the 6 events in the weeks before each | **No.** The relevant names appear fewer than 5 times before every event |
+| Does the plan's take-off label work ("next 2 weeks ≥ 2× previous 4")? | Train on it with real topics and with random topics (random vectors) | **No.** ROC-AUC 0.75 on real topics but **0.92 on random topics**: it rewards bouncing back after a quiet month (mean reversion) |
+| Can we catch something new **soon after** it appears, with no keywords given? | Each week, rank name-like terms (o1, GRPO, DeepSeek-R1) by burst z-score, keep the top 20 | **Yes, 0–2 weeks.** o1: Hacker News the same week, arXiv 2 weeks later. R1: 1 and 2 weeks. MCP: 16 weeks, when it went viral. Mamba and KAN missed (cs.LG not pulled) |
+| Is the weekly top-20 list real signal? | Share of listed terms still rising 8 weeks later, real vs shuffled dates | **Names: yes**, about 2× shuffled (25% vs 14% arXiv, 19% vs 10% HN), but 3 in 4 fade. **All words: no** (35% vs 30%, 21% vs 27%) |
+| Will a name that just surfaced **last**? | Logistic regression on each name's first top-20 entry (364 candidates, 206 scored out-of-time), rolling-origin split, label weeks 4–11 | **Weak signal.** ROC-AUC 0.61 [0.50–0.72] vs 0.49 shuffled; the interval touches 0.5. Top 10% of scores: 43% lasting (9/21) vs 19% base rate (40/206). The burst z-score alone: 0.46. arXiv-only features: 0.51 |
+| Do topic clusters predict? | 50 topics from Qwen3 embeddings; 8 settings (KMeans 25–200, UMAP + HDBSCAN), 3 seeds each, future-only label | **They describe, not predict.** Coarse topics put the o1 and R1 topics in the top 5 in 75–88% of post-event weeks, but top-ranked topics keep rising no more often than random topics, for every setting |
+| Can embeddings beat names? | 6 ways: coarse topics, fine concepts, merging names by context, novelty, local density growth, BERTrend replication | **No, at this data scale.** 3 of 6 failed the null test (fine concepts 0.70 vs 0.76 shuffled, BERTrend 0.61 vs 0.72); new things grow in already crowded regions, so "far from the past" misses them |
+| Which platform moves first? | Weekly GRPO / R1 counts on GitHub, arXiv, HF Daily Papers | GitHub leads arXiv by about 5 weeks, but moves with the event, not before it. HF Daily Papers is not faster than arXiv |
+
+Topic clustering: 50 KMeans topics on Qwen3 embeddings. Papers mentioning GRPO / DeepSeek-R1 (red) concentrate in
+the reasoning and math topics, so clusters show where an event lands, but a topic as a whole did not predict.
+
+![Topic map of arXiv cs.CL with GRPO / DeepSeek-R1 papers](../../experiments/trend_exploration/topic_trends/report/topic_map.png)
+
+"Will it last" model on the exploration data: logistic regression trends above chance and its own shuffled-date run
+(the interval touches 0.5), the burst z-score does not; its top 10% lasted 43% of the time vs 19% for all candidates
+(17% for the rest; Fisher p ≈ 0.008).
+
+![Will a newly surfaced name last: ROC-AUC vs shuffled dates and precision of the top scores](../../experiments/trend_exploration/early_hotspots/results_candidates/lasting_model.png)
+
+### Insights and what they changed
+
+| Insight | What MS3 does because of it |
+|---|---|
+| A hit cannot be predicted before its name exists; the useful question is whether a name that just surfaced will last | The model's task is "lasting vs spike" (`lasting.v1`, §2), not "predict the next hit" |
+| The unit that surfaces new things early is a **name**, not a topic cluster | Candidates are names (rule-based extraction, `src/trends/trends/names.py`); clusters are left for display |
+| The plan's take-off label scores higher on random data | Replaced by the lasting label (§1.4) |
+| The biggest burst is not the most lasting (z-score 0.46 in the exploration) | Burst size and growth kept as baselines only; on the MS3 data they score 0.39 and 0.35, worse than random |
+| The signal came from cross-platform spread and title features; arXiv alone fell to random (0.51) | Five platforms collected; the chosen model uses cross-platform and name features (`cross_name`) |
+| Evaluation is easy to fool: a label window that overlaps the ranking window gave a 4–8× "lift" even on shuffled dates. Null tests caught **6 false results** (plan label, a looser lasting label, fine concepts, BERTrend, topic-ranking "5× random", all-words burst) | Label window strictly after t, 12-week embargo, every pipeline run trains on 5 date-shuffled versions, and the gate requires beating them by 2 sd |
+| Spelling variants split one name (llama3, llama-3, llama3-8b) and were the main source of false flags | Variant merging in the name rules (`Llama-3-8B-Instruct` → `llama3`) |
+| Mamba and KAN were missed because only cs.CL was pulled; GitHub history cannot be recovered later (search shows repos as they are now) | arXiv cs.LG and cs.AI added; GitHub collected by a daily job |
+
 ## 1. Data preparation
 
 The team's MS3 plan split the work into eight workstreams; data preparation is workstreams 1 (collection from
@@ -274,18 +321,17 @@ The API serves names, counts and scores only, never item text.
 
 | What | Where |
 |---|---|
-| Every request: method, URL, status, latency, user agent, `endpoint`, `view`, `items_returned`, `total`, `request_id`, trace link | Cloud Logging, JSON lines from the app. [Logs Explorer query](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22vantagex-trend-api%22%0AjsonPayload.event%3D%22request%22?project=vantagex-ac-215), or `gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="vantagex-trend-api" AND jsonPayload.event="request"' --limit 20` |
-| Errors: 4xx as WARNING, 5xx as ERROR with traceback | Cloud Logging (filter `severity>=WARNING`), grouped in Error Reporting |
-| Which scores are served (file, as-of week, item count) | startup log line (`jsonPayload.event="startup"`), `GET /health`, `GET /meta` |
-| Request count, latency percentiles, 5xx rate, instances | Cloud Run → `vantagex-trend-api` → Observability → Metrics |
-| Training and pipeline runs | W&B project (metrics, gate, artifacts); Vertex AI console (per-step status and logs) |
-| Model quality over time | the gate on every pipeline run; null-test gap and evaluation in `/meta` |
+| Every request: method, URL, status, latency, user agent, `endpoint`, `view`, `items_returned`, `total`, `request_id`, trace link | Cloud Logging, JSON lines from the app. [Logs Explorer query](https://console.cloud.google.com/logs/query;query=resource.type%3D%22cloud_run_revision%22%0Aresource.labels.service_name%3D%22vantagex-trend-api%22%0AjsonPayload.event%3D%22request%22?project=vantagex-ac-215), or `gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="vantagex-trend-api" AND jsonPayload.event="request"' --limit 20`. Screenshots: [request logs](images/monitoring/trend_api/request_logs.webp), [one log entry](images/monitoring/trend_api/log_detail.webp), [requests in the Cloud Run console](images/monitoring/trend_api/request_list.webp) |
+| Errors: 4xx as WARNING, 5xx as ERROR with traceback | Cloud Logging (filter `severity>=WARNING`), grouped in Error Reporting. Screenshot: [a 404 for an unknown name](images/monitoring/trend_api/not_found_404.webp) |
+| Which scores are served (file, as-of week, item count) | startup log line (`jsonPayload.event="startup"`), `GET /health`, `GET /meta`. Live: [/health](https://vantagex-trend-api-977384219102.us-central1.run.app/health), [/meta](https://vantagex-trend-api-977384219102.us-central1.run.app/meta) |
+| Request count, latency percentiles, 5xx rate, instances | Cloud Run → `vantagex-trend-api` → Observability → Metrics. Screenshot: [metrics](images/monitoring/trend_api/metrics.webp) |
+| Data collection jobs (`collect-daily`, `collect-freeze`, `collect-backfill`): status of each execution; per source window `chunk done` with items; `retrying request` as WARNING, failed chunks as ERROR; a `run finished` summary (`done`, `skipped`, `failed`, `items`), ERROR when a chunk failed | Cloud Run → Jobs → job → History / Observability → Logs, or `gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="collect-daily"' --limit 20`. Screenshots: `collect-daily` [executions](images/monitoring/collect_daily/history.webp), [logs](images/monitoring/collect_daily/logs.webp), [run summary](images/monitoring/collect_daily/log_detail.webp); `collect-backfill` [executions](images/monitoring/collect_backfill/history.webp), [logs](images/monitoring/collect_backfill/logs.webp) |
+| Data health: `collect-check` (daily 11:23 UTC) checks freshness per source, errors in the newest run, age of the newest frozen version and missing backfill windows; the execution fails when a check fails | Cloud Run → Jobs → `collect-check` → History (failed checks show red), or `gcloud run jobs executions list --job collect-check --region us-central1`. Screenshots: [executions](images/monitoring/collect_check/history.webp), [report](images/monitoring/collect_check/logs.webp) |
+| Training and pipeline runs | W&B project (metrics, gate, artifacts); Vertex AI console → Pipelines → run → step → Logs (per-step status and logs). Screenshot: [train step logs](images/monitoring/vertex/train_step_logs.webp) |
+| Model quality over time | the gate on every pipeline run; null-test gap and evaluation in `/meta`. Live: [/meta](https://vantagex-trend-api-977384219102.us-central1.run.app/meta); runs over time: [W&B runs table](images/wandb_runs_table.webp) |
 
 Not done from the plan: an alert and a dashboard. Optional log-based metric for names users look up that were not scored (not created yet):
 `gcloud logging metrics create trend_api_names_not_found --log-filter 'resource.type="cloud_run_revision" AND resource.labels.service_name="vantagex-trend-api" AND jsonPayload.event="request" AND jsonPayload.endpoint="trend" AND jsonPayload.found=false'`.
-
-![Cloud Logging: request entries](images/cloud_logging_requests.webp)
-![Cloud Run: one structured log entry](images/cloud_run_log_detail.webp)
 
 ## 9. Tests
 
