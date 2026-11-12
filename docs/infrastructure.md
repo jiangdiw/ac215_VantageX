@@ -18,7 +18,7 @@ flowchart LR
     CRAWL["Crawl job<br/>make crawl"]
     INGEST["Ingest job<br/>clean, label, chunk, embed"]
   end
-  APIFY["Apify actor<br/>xquik/x-tweet-scraper"]
+  BSKY["Bluesky public API<br/>public.api.bsky.app"]
   CLAUDE["Anthropic API<br/>Claude"]
 
   B -->|HTTPS| W
@@ -26,7 +26,7 @@ flowchart LR
   W -->|server-side HTTPS| API
   API --> VM
   API --> CLAUDE
-  CRAWL --> APIFY
+  CRAWL --> BSKY
   CRAWL -->|dvc push| GCS
   GCS -->|dvc pull| INGEST
   INGEST --> VM
@@ -276,4 +276,4 @@ Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.
 | Cloud Run | pay per request; free tier covers development |
 | Vertex AI trend model | custom job ~$0.10 per run (e2-standard-8, ~20 min); pipeline ~$0.20–0.30 per run; nothing when idle |
 | VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |
-| Apify Starter | $19 credit / month (personal) |
+| Apify Starter | not used since 2026-10-29 (personal plan) |
