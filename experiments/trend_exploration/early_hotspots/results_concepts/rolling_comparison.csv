@@ -1,0 +1,13 @@
+unit,data,candidates,out-of-time,positive rate,ROC-AUC,95% CI,PR-AUC,z alone ROC,top-10% hit rate
+W_words,real,353,194,18%,0.51,0.39-0.63,0.21,0.55,26%
+W_words,null,305,143,6%,0.62,0.44-0.78,0.1,0.44,7%
+W_words,real_robust,353,194,18%,0.51,0.39-0.63,0.21,0.55,21%
+W_words,null_robust,305,143,4%,0.57,0.36-0.78,0.06,0.43,0%
+B_name_concepts,real,341,187,19%,0.48,0.36-0.60,0.2,0.56,28%
+B_name_concepts,null,297,143,6%,0.63,0.46-0.81,0.11,0.44,7%
+B_name_concepts,real_robust,341,187,19%,0.48,0.35-0.59,0.19,0.56,28%
+B_name_concepts,null_robust,297,143,4%,0.57,0.37-0.78,0.06,0.43,0%
+A_paper_concepts,real,794,639,19%,0.7,0.65-0.75,0.36,0.53,43%
+A_paper_concepts,null,820,655,18%,0.76,0.71-0.80,0.44,0.63,51%
+A_paper_concepts,real_robust,794,639,7%,0.62,0.53-0.71,0.16,0.52,17%
+A_paper_concepts,null_robust,820,655,5%,0.72,0.64-0.80,0.14,0.62,14%

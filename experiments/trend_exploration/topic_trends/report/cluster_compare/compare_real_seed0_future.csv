@@ -1,0 +1,9 @@
+method,topics,noise %,median papers/topic/week,largest topic share,top-5 precision,random,lift,eval weeks,o1 / test-ti: concentration,o1 / test-ti: top-5 before/after,o1 / test-ti: topic,DeepSeek-R1 : concentration,DeepSeek-R1 : top-5 before/after,DeepSeek-R1 : topic
+kmeans K=25,25,0%,13.7,6%,2%,1.2%,1.4,46,28%,12%/88%,reasoning · mathematical · math,42%,25%/75%,reasoning · mathematical · math
+kmeans K=50,50,0%,6.8,3%,3%,3.1%,0.8,46,19%,0%/38%,reasoning · thought · chain,38%,25%/50%,reasoning · thought · chain
+kmeans K=100,100,0%,3.4,2%,8%,4.5%,1.7,46,10%,0%/62%,reasoning · thought · chain,22%,0%/0%,reasoning · thought · chain
+kmeans K=200,200,0%,1.6,1%,2%,2.3%,0.8,46,11%,0%/12%,reasoning · logical · logical reasoning,24%,12%/0%,reasoning · logical · logical reasoning
+hdbscan min_size=15,272,27%,0.9,2%,0%,1.0%,0.4,46,15%,0%/12%,thought · chain thought · chain,19%,0%/0%,thought · chain thought · chain
+hdbscan min_size=30,138,24%,2.0,3%,2%,2.9%,0.6,46,17%,0%/38%,reasoning · thought · chain,37%,12%/12%,reasoning · thought · chain
+hdbscan min_size=60,73,19%,4.0,5%,3%,2.8%,0.9,46,17%,0%/75%,reasoning · thought · chain,40%,25%/38%,reasoning · thought · chain
+hdbscan min_size=120,44,24%,6.8,6%,2%,2.3%,0.7,46,18%,0%/75%,reasoning · thought · chain,41%,25%/50%,reasoning · thought · chain

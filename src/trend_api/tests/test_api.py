@@ -1,0 +1,159 @@
+"""Trend API tests on a synthetic trends.json (no collected data).
+
+Run from the repo root: make test-trend-api
+"""
+import json
+import logging
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import logs
+from app.main import app
+from app.store import TrendStore
+
+WEEKS = [f"2026-10-{d:02d}" for d in (5, 12, 19, 26)]
+
+
+def item(rank, name, display, source, weeks_ago, score):
+    return {"rank": rank, "name": name, "display": display, "source": source, "detected_week": "2026-10-12",
+            "weeks_ago": weeks_ago, "lasting_score": score, "burst_z": 4.2, "n_sources_last_4_weeks": 2,
+            "sources_last_4_weeks": ["arxiv", "github"],
+            "reasons": [{"feature": "n_sources_cross", "label": "mentioned on many sources in the last 4 weeks",
+                         "effect": "raises", "contribution": 0.4}]}
+
+
+def doc(as_of="2026-11-02"):
+    items = [item(1, "sparserl", "SparseRL", "arxiv", 3, 0.81),
+             item(2, "sparserl", "SparseRL", "github", 2, 0.74),
+             item(3, "tabzoo", "TabZoo", "github", 0, 0.52),
+             item(4, "wmt26", "WMT26", "arxiv", 0, 0.12)]
+    return {"meta": {"schema": "trends.v1", "as_of_week": as_of, "data_version": "test0001",
+                     "features_version": "features.v2", "model": {"version": "lasting.v1"},
+                     "series_weeks": WEEKS, "score_note": "ranking score"},
+            "items": items, "series": {"sparserl": {"arxiv": [0, 3, 5, 6], "github": [0, 0, 2, 4]}}}
+
+
+@pytest.fixture()
+def client(tmp_path):
+    path = tmp_path / "trends.json"
+    path.write_text(json.dumps(doc()))
+    app.state.store = TrendStore(str(path), refresh_seconds=0)
+    with TestClient(app) as c:
+        yield c, path
+    del app.state.store
+
+
+def test_health_reports_the_loaded_version(client):
+    c, _ = client
+    r = c.get("/health")
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok", "as_of_week": "2026-11-02", "data_version": "test0001",
+                        "model_version": "lasting.v1", "items": 4, "detail": None}
+    assert r.headers["x-request-id"]
+
+
+def test_health_is_503_without_a_file(tmp_path):
+    app.state.store = TrendStore(str(tmp_path / "missing.json"))
+    try:
+        with TestClient(app) as c:
+            assert c.get("/health").status_code == 503
+            assert c.get("/trends").status_code == 503
+    finally:
+        del app.state.store
+
+
+def test_lasting_view_lists_each_name_once_best_first(client):
+    c, _ = client
+    body = c.get("/trends").json()
+    assert body["view"] == "lasting" and body["total"] == 3
+    assert [i["display"] for i in body["items"]] == ["SparseRL", "TabZoo", "WMT26"]
+    assert body["items"][0]["source"] == "arxiv"
+
+
+def test_filters_and_paging(client):
+    c, _ = client
+    assert [i["name"] for i in c.get("/trends?view=new").json()["items"]] == ["tabzoo", "wmt26"]
+    assert [i["source"] for i in c.get("/trends?view=all&source=github").json()["items"]] == ["github", "github"]
+    assert c.get("/trends?min_score=0.5").json()["total"] == 2
+    page = c.get("/trends?view=all&limit=2&offset=1").json()
+    assert page["total"] == 4 and [i["rank"] for i in page["items"]] == [2, 3]
+
+
+@pytest.mark.parametrize("query", ["/trends?limit=0", "/trends?limit=101", "/trends?view=hot",
+                                   "/trends?source=bluesky", "/trends?min_score=2"])
+def test_bad_parameters_are_rejected(client, query):
+    c, _ = client
+    assert c.get(query).status_code == 422
+
+
+def test_name_lookup_is_case_insensitive_and_returns_counts(client):
+    c, _ = client
+    r = c.get("/trends/SPARSERL")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["display"] == "SparseRL" and body["best_score"] == 0.81
+    assert [e["source"] for e in body["entries"]] == ["arxiv", "github"]
+    assert body["series_weeks"] == WEEKS and body["weekly_docs"]["arxiv"] == [0, 3, 5, 6]
+    assert c.get("/trends/TabZoo").json()["weekly_docs"] == {}
+
+
+def test_unknown_name_is_404(client):
+    c, _ = client
+    r = c.get("/trends/NotAName")
+    assert r.status_code == 404 and "2026-11-02" in r.json()["detail"]
+
+
+def test_meta_and_openapi_docs(client):
+    c, _ = client
+    assert c.get("/meta").json()["schema"] == "trends.v1"
+    spec = c.get("/openapi.json").json()
+    assert {"/health", "/meta", "/trends", "/trends/{name}"} <= set(spec["paths"])
+
+
+def test_new_file_is_picked_up_without_restart(client):
+    c, path = client
+    path.write_text(json.dumps(doc(as_of="2026-11-09")))
+    os.utime(path, ns=(10**18, 10**18))           # make sure the modification time changes
+    assert c.get("/health").json()["as_of_week"] == "2026-11-09"
+
+
+def test_bad_new_file_keeps_serving_the_last_good_one(client):
+    c, path = client
+    path.write_text("{not json")
+    os.utime(path, ns=(2 * 10**18, 2 * 10**18))
+    r = c.get("/health").json()
+    assert r["status"] == "ok" and r["as_of_week"] == "2026-11-02" and "last reload failed" in r["detail"]
+
+
+def test_each_request_writes_one_structured_log_line(client, caplog):
+    c, _ = client
+    with caplog.at_level(logging.INFO, logger="vantagex.trend_api"):
+        c.get("/trends?view=new", headers={"user-agent": "pytest"})
+    lines = [r for r in caplog.records if getattr(r, "fields", {}).get("event") == "request"]
+    assert len(lines) == 1
+    entry = json.loads(logs.JsonFormatter().format(lines[0]))
+    assert entry["severity"] == "INFO" and entry["endpoint"] == "trends" and entry["items_returned"] == 2
+    assert entry["httpRequest"]["status"] == 200 and entry["httpRequest"]["requestUrl"] == "/trends?view=new"
+
+
+def test_errors_are_logged_with_traceback(client, caplog, monkeypatch):
+    c, _ = client
+
+    def boom():
+        raise RuntimeError("store exploded")
+    monkeypatch.setattr(app.state.store, "get", boom)
+    with caplog.at_level(logging.INFO, logger="vantagex.trend_api"):
+        r = TestClient(app, raise_server_exceptions=False).get("/trends")
+    assert r.status_code == 500
+    errors = [json.loads(logs.JsonFormatter().format(rec)) for rec in caplog.records if rec.levelno >= logging.ERROR]
+    assert any("store exploded" in e["message"] and "Traceback" in e["message"] for e in errors)
+    assert any(e.get("httpRequest", {}).get("status") == 500 for e in errors)
+
+
+def test_trace_header_is_linked_when_the_project_is_known(monkeypatch):
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "proj")
+    assert logs.trace_field("abc123/1;o=1") == {"logging.googleapis.com/trace": "projects/proj/traces/abc123"}
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT")
+    assert logs.trace_field("abc123/1;o=1") == {}

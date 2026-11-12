@@ -1,0 +1,6 @@
+outs:
+- md5: 0b7e2dd0e8069daa1f5480e57aaf9e69.dir
+  size: 260309881
+  nfiles: 11
+  hash: md5
+  path: trends/20261102

@@ -1,0 +1,51 @@
+{
+ "n": 383,
+ "pos_rate": 0.21148825065274152,
+ "train": 311,
+ "test": 72,
+ "results": {
+  "ROC-AUC": {
+   "random": 0.4290909090909091,
+   "baseline: burst z": 0.629090909090909,
+   "baseline: docs last 2 wk": 0.5918181818181817,
+   "logistic regression": 0.6754545454545454,
+   "gradient boosting": 0.41545454545454547,
+   "LR: frequency features only": 0.6295454545454545,
+   "LR: frequency + cross-source": 0.6618181818181817
+  },
+  "PR-AUC": {
+   "random": 0.27169934864900747,
+   "baseline: burst z": 0.47289869538282536,
+   "baseline: docs last 2 wk": 0.3611981887843957,
+   "logistic regression": 0.47496150920085645,
+   "gradient boosting": 0.2676009397959735,
+   "LR: frequency features only": 0.37975975103439596,
+   "LR: frequency + cross-source": 0.43248189605112314
+  },
+  "precision@5 per week": {
+   "random": 0.365,
+   "baseline: burst z": 0.38499999999999995,
+   "baseline: docs last 2 wk": 0.38499999999999995,
+   "logistic regression": 0.37499999999999994,
+   "gradient boosting": 0.37499999999999994,
+   "LR: frequency features only": 0.37499999999999994,
+   "LR: frequency + cross-source": 0.37499999999999994
+  }
+ },
+ "lr_coef": {
+  "age_weeks": -0.6212315691818182,
+  "log_points_2wk": -0.33337951375500013,
+  "brand_new": -0.26655251572897665,
+  "length": -0.18423957878783734,
+  "log_obs_2wk": -0.16294453429647557,
+  "other_source_any": -0.15501038097741088,
+  "accel": -0.12239937365932538,
+  "log_comments_2wk": -0.11138192716087737,
+  "has_digit": -0.02230420698907626,
+  "title_share": 0.054253372922175476,
+  "is_hn": 0.0868837223271368,
+  "z": 0.26477245876401695,
+  "other_source_4wk": 0.49675059300873586,
+  "log_base_8wk": 0.5012747494028618
+ }
+}

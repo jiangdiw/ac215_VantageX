@@ -1,0 +1,11 @@
+{
+ "grpo_r1_papers": 219,
+ "grpo_r1_top_topics": {
+  "T13 reasoning \u00b7 thought \u00b7 chain": 83,
+  "T21 medical \u00b7 clinical \u00b7 radiology": 16,
+  "T30 mathematical \u00b7 reasoning \u00b7 problems": 14,
+  "T42 vision \u00b7 visual \u00b7 video": 9,
+  "T20 jailbreak \u00b7 attacks \u00b7 safety": 8
+ },
+ "grpo_topic": "T13 reasoning \u00b7 thought \u00b7 chain"
+}

@@ -1,0 +1,78 @@
+import json
+
+import joblib
+import numpy as np
+import pandas as pd
+import pytest
+
+from trends import score, train
+
+from .test_train import synthetic_candidates, write_features
+
+
+def features_with_counts(folder, cands):
+    write_features(folder, cands)
+    card = json.loads((folder / "data_card.json").read_text())
+    card.update({"null_test": False, "weeks": {"first": "2025-11-03", "last": "2026-10-26", "n": 52}})
+    (folder / "data_card.json").write_text(json.dumps(card))
+    names = cands["name"].unique()[:50]
+    weekly = pd.DataFrame({"source": "arxiv", "week": pd.Timestamp("2026-10-26"), "name": names, "docs": 3})
+    weekly["docs"] = weekly["docs"].astype("int32")
+    weekly.to_parquet(folder / "weekly_counts.parquet", index=False)
+    return folder
+
+
+@pytest.fixture()
+def trained(tmp_path):
+    rng = np.random.default_rng(0)
+    cands = synthetic_candidates(rng, signal=True)
+    feats = features_with_counts(tmp_path / "features", cands)
+    null = write_features(tmp_path / "null", synthetic_candidates(rng, signal=False))
+    train.run(str(feats), str(tmp_path / "model"), str(null), train.TrainParams(bootstrap=100), track=False,
+              log=lambda *_: None)
+    return feats, tmp_path / "model", cands
+
+
+def test_scores_only_unlabeled_rows_ranked_with_reasons(trained, tmp_path):
+    feats, model, cands = trained
+    meta = score.run(str(feats), str(model), str(tmp_path / "trends.json"), log=lambda *_: None)
+    doc = json.loads((tmp_path / "trends.json").read_text())
+    unlabeled = cands[~cands["labelable"]]
+    assert len(doc["items"]) == len(unlabeled) == meta["counts"]["items"]
+    scores = [it["lasting_score"] for it in doc["items"]]
+    assert scores == sorted(scores, reverse=True) and [it["rank"] for it in doc["items"]] == list(range(1, len(scores) + 1))
+    assert all(0 <= s <= 1 for s in scores)
+    assert all(it["reasons"] and it["reasons"][0]["effect"] in ("raises", "lowers") for it in doc["items"])
+    assert doc["meta"]["schema"] == "trends.v1" and doc["meta"]["gate"]["passed"]
+    assert doc["meta"]["as_of_week"] == "2026-11-02"
+    assert len(doc["meta"]["series_weeks"]) == 16
+    for counts in doc["series"].values():                       # counts only, one per series week
+        assert all(len(v) == 16 and all(isinstance(x, int) for x in v) for v in counts.values())
+
+
+def test_strongest_reason_follows_the_planted_signal(trained, tmp_path):
+    feats, model, _ = trained
+    score.run(str(feats), str(model), str(tmp_path / "trends.json"), log=lambda *_: None)
+    doc = json.loads((tmp_path / "trends.json").read_text())
+    top, bottom = doc["items"][0], doc["items"][-1]
+    assert top["reasons"][0]["feature"] == "n_sources_cross" and top["reasons"][0]["effect"] == "raises"
+    assert top["n_sources_last_4_weeks"] > bottom["n_sources_last_4_weeks"]
+
+
+def test_refuses_a_model_that_failed_its_gate(trained, tmp_path):
+    feats, model, _ = trained
+    saved = joblib.load(model / "model.joblib")
+    saved["gate"] = {**saved["gate"], "passed": False}
+    joblib.dump(saved, model / "model.joblib")
+    with pytest.raises(score.ScoreError, match="gate"):
+        score.run(str(feats), str(model), str(tmp_path / "t.json"), log=lambda *_: None)
+    score.run(str(feats), str(model), str(tmp_path / "t.json"), allow_failed_gate=True, log=lambda *_: None)
+
+
+def test_refuses_features_of_another_version(trained, tmp_path):
+    feats, model, _ = trained
+    card = json.loads((feats / "data_card.json").read_text())
+    card["features_version"] = "features.v999"
+    (feats / "data_card.json").write_text(json.dumps(card))
+    with pytest.raises(score.ScoreError, match="features"):
+        score.run(str(feats), str(model), str(tmp_path / "t.json"), log=lambda *_: None)

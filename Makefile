@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-api lock sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -14,6 +14,10 @@ down:
 test:
 	python3 -m unittest discover -s tests -v
 
+# trend API tests (synthetic trends.json)
+test-trend-api:
+	cd src/trend_api && uv run --python 3.12 pytest -q
+
 # ML API tests (in-memory Chroma, mock drafter)
 test-api:
 	cd src/api && uv run --group dev python -m unittest discover -s tests -t . -v
@@ -22,12 +26,23 @@ test-api:
 test-crawl:
 	cd src/crawl && uv run python -m unittest discover -s tests -t . -v
 
+# collect tests use only the standard library (no environment needed)
+test-collect:
+	cd src/collect && python3 -m unittest discover -b -s . -t . -p "test_*.py"
+
+# trend model features (src/trends): synthetic data only
+test-trends:
+	cd src/trends && uv run --python 3.12 pytest -q
+
 # Create/refresh uv.lock for each container (commit the lock files)
 lock:
 	cd src/ingest && uv lock
 	cd src/retrieve && uv lock
 	cd src/crawl && uv lock
+	cd src/collect && uv lock
+	cd src/trend_api && uv lock
 	cd src/api && uv lock
+	cd src/trends && uv lock
 
 sync-embedder:
 	cp src/ingest/embedder.py src/retrieve/embedder.py
@@ -49,6 +64,100 @@ crawl:
 		(echo "usage: make crawl SNAPSHOT=<name> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD [ACCOUNTS=$(ACCOUNTS)] [CAP=$(CAP)]"; exit 1)
 	docker compose run --rm crawl backfill \
 		--accounts /$(ACCOUNTS) --since $(SINCE) --until $(UNTIL) --cap $(CAP) --snapshot $(SNAPSHOT)
+
+# --- Trend data collection (src/collect; see src/collect/README.md) ---
+# Needs GITHUB_TOKEN (and BSKY_IDENTIFIER / BSKY_APP_PASSWORD for Bluesky) in your shell or a git-ignored .env.
+# Extra flags go in ARGS, e.g.  make collect-backfill ARGS="--source arxiv --since 2025-11-01"
+collect-backfill:
+	docker compose run --rm collect backfill $(ARGS)
+
+collect-daily:
+	docker compose run --rm collect daily $(ARGS)
+
+# Weekly: write a new immutable data version (data/trends_store/frozen/<snapshot>/)
+collect-freeze:
+	docker compose run --rm collect freeze $(ARGS)
+
+collect-check:
+	docker compose run --rm collect check $(ARGS)
+
+# Track one frozen version with DVC (this pins it in git). Example:
+#   make trends-push SNAPSHOT=20261108 FROM=cloud    # a weekly version made by the cloud job
+#   make trends-push SNAPSHOT=20261102               # a version in the local data/trends_store
+# Trend model (src/trends; see src/trends/README.md). Example, after dvc pull data/trends-20261102.dvc:
+#   make trends-features SNAPSHOT=20261102   # outputs/trends/<SNAPSHOT>/features + features-null0..4 (~4 min)
+#   make trends-categorize SNAPSHOT=20261102 # outputs/trends/<SNAPSHOT>/categories: name categories, local LLM
+#   make trends-train SNAPSHOT=20261102      # outputs/trends/<SNAPSHOT>/model; logs to W&B (offline without a key)
+#   make trends-score SNAPSHOT=20261102      # outputs/trends/<SNAPSHOT>/trends.json: scores served by src/trend_api
+#   make trends-train SNAPSHOT=20261102 ARGS="--feature-set cross_name_cat --categories outputs/trends/20261102/categories"
+TRENDS = PYTHONPATH=src/trends uv run --project src/trends --python 3.12 --extra track python -m trends
+NULL_SEEDS ?= 0 1 2 3 4
+trends-features:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-features SNAPSHOT=<name> [DATA=gs://...]"; exit 1)
+	$(TRENDS) features --data $(or $(DATA),data/trends/$(SNAPSHOT)) --out outputs/trends/$(SNAPSHOT)/features $(ARGS)
+	for s in $(NULL_SEEDS); do \
+		$(TRENDS) features --data $(or $(DATA),data/trends/$(SNAPSHOT)) \
+			--out outputs/trends/$(SNAPSHOT)/features-null$$s --null-seed $$s $(ARGS) & \
+	done; wait
+
+trends-categorize:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-categorize SNAPSHOT=<name>"; exit 1)
+	PYTHONPATH=src/trends uv run --project src/trends --python 3.12 --extra llm python -m trends categorize \
+		--data $(or $(DATA),data/trends/$(SNAPSHOT)) --out outputs/trends/$(SNAPSHOT)/categories \
+		--features outputs/trends/$(SNAPSHOT)/features $(foreach s,$(NULL_SEEDS),outputs/trends/$(SNAPSHOT)/features-null$(s)) $(ARGS)
+
+trends-train:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-train SNAPSHOT=<name>"; exit 1)
+	mkdir -p outputs/wandb
+	if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
+	WANDB_DIR=outputs/wandb $(TRENDS) train --features outputs/trends/$(SNAPSHOT)/features \
+		--null $(foreach s,$(NULL_SEEDS),outputs/trends/$(SNAPSHOT)/features-null$(s)) \
+		--out outputs/trends/$(SNAPSHOT)/model $(ARGS)
+
+trends-score:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-score SNAPSHOT=<name>"; exit 1)
+	$(TRENDS) score --features outputs/trends/$(SNAPSHOT)/features --model outputs/trends/$(SNAPSHOT)/model \
+		--out outputs/trends/$(SNAPSHOT)/trends.json $(ARGS)
+
+# Trend API on :8081 serving outputs/trends/<SNAPSHOT>/trends.json (make trends-score first)
+trend-api-dev:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trend-api-dev SNAPSHOT=<name>"; exit 1)
+	cd src/trend_api && TRENDS_JSON=../../outputs/trends/$(SNAPSHOT)/trends.json \
+		uv run --python 3.12 uvicorn app.main:app --port 8081 --no-access-log
+
+# Cloud (src/trends/vertex, docs/infrastructure.md). Images are tagged with the current git commit.
+TAG ?= $(shell git rev-parse --short HEAD)
+REGISTRY = us-central1-docker.pkg.dev/vantagex-ac-215/vantagex
+TRENDS_SUBMIT = cd src/trends && uv run --python 3.12 --group pipeline python vertex/submit.py
+trends-image:
+	sh src/trends/vertex/cloud_build.sh src --config src/trends/cloudbuild.yaml --substitutions=_TAG=$(TAG)
+trend-api-image:
+	sh src/trends/vertex/cloud_build.sh src/trend_api --tag $(REGISTRY)/trend-api:$(TAG)
+trends-vertex-job:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-vertex-job SNAPSHOT=<name> [ARGS=--dry-run]"; exit 1)
+	$(TRENDS_SUBMIT) job --snapshot $(SNAPSHOT) --tag $(TAG) $(ARGS)
+trends-pipeline:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-pipeline SNAPSHOT=<name> [ARGS=--dry-run|--no-publish]"; exit 1)
+	$(TRENDS_SUBMIT) pipeline --snapshot $(SNAPSHOT) --tag $(TAG) $(ARGS)
+trend-api-deploy:
+	gcloud run deploy vantagex-trend-api --region us-central1 --image $(REGISTRY)/trend-api:$(TAG) \
+		--service-account vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com \
+		--set-env-vars TRENDS_JSON=gs://vantagex-ac215-data/trends/serving/latest/trends.json,GOOGLE_CLOUD_PROJECT=vantagex-ac-215 \
+		--cpu 1 --memory 512Mi --min-instances 0 --max-instances 2 --allow-unauthenticated \
+		--labels app=vantagex,component=trend-api
+
+trends-push:
+	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-push SNAPSHOT=<name>"; exit 1)
+	if [ "$(FROM)" = "cloud" ]; then \
+		mkdir -p data/trends && gcloud storage cp -r gs://vantagex-ac215-data/trends/frozen/$(SNAPSHOT) data/trends/; \
+	else \
+		docker compose run --rm collect export --snapshot $(SNAPSHOT) --dest /data/trends/$(SNAPSHOT); \
+	fi
+	dvc add data/trends/$(SNAPSHOT)
+	mv data/trends/$(SNAPSHOT).dvc data/trends-$(SNAPSHOT).dvc
+	sed -i.bak "s#path: '\{0,1\}$(SNAPSHOT)'\{0,1\}\$$#path: trends/$(SNAPSHOT)#" data/trends-$(SNAPSHOT).dvc && rm data/trends-$(SNAPSHOT).dvc.bak
+	dvc push data/trends-$(SNAPSHOT).dvc
+	@echo "Next: add a row to data/DATA_VERSION.md, then git add data/trends-$(SNAPSHOT).dvc && git commit"
 
 # Track one snapshot: hash data/raw/<snap> and data/canonical/<snap>, move the pointers to data/,
 # then upload. Example: make data-push SNAPSHOT=20261029-bluesky-api

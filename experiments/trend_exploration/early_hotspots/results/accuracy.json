@@ -1,0 +1,12 @@
+{
+ "arXiv": {
+  "top-20 burst terms that keep rising": "35%",
+  "random terms (>=5 docs) that keep rising": "8%",
+  "weeks": 87
+ },
+ "HN": {
+  "top-20 burst terms that keep rising": "21%",
+  "random terms (>=5 docs) that keep rising": "11%",
+  "weeks": 88
+ }
+}

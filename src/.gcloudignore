@@ -1,0 +1,9 @@
+# Used only by `gcloud builds submit src ...` (the trend model image needs src/trends and src/collect).
+# Builds of single services (src/frontend, src/api, ...) use their own .gcloudignore.
+/*
+!/trends/
+!/collect/
+**/.venv/
+**/__pycache__/
+**/tests/
+**/.pytest_cache/
