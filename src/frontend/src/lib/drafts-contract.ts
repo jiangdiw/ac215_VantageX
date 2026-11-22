@@ -13,7 +13,7 @@ export const DraftRequest = z.object({
   n: z.number().int().min(1).max(8).default(3),
   /** Number of similar peer posts to retrieve as grounding. */
   context_k: z.number().int().min(0).max(20).default(5),
-  /** Ids of the user's own materials to cite (Source library, later milestone). */
+  /** Ids of the user's publishable sources to draw facts from; empty = all of them. */
   material_ids: z.array(z.string()).max(20).default([]),
 });
 export type DraftRequest = z.infer<typeof DraftRequest>;
@@ -25,23 +25,16 @@ export const Draft = z.object({
   rationale: z.string(),
   /** Peer posts that informed the draft's format. */
   evidence_post_ids: z.array(z.string()),
-  /** Chunks of the user's own publishable material the draft's facts rely on. */
-  evidence_chunk_ids: z.array(z.string()).default([]),
+  /** The user's sources (Source library) the draft's facts rely on. */
+  evidence_source_ids: z.array(z.string()).default([]),
   /** Ranker score (predicted engagement vs the author's usual, log scale); null until MS3. */
   score: z.number().nullable(),
 });
 export type Draft = z.infer<typeof Draft>;
 
-export const MaterialChunk = z.object({
-  chunk_id: z.string(),
-  material_id: z.string(),
-  title: z.string(),
-  page: z.number().int(),
-  text: z.string(),
-  similarity: z.number(),
-  permission: z.enum(["publishable", "internal"]),
-});
-export type MaterialChunk = z.infer<typeof MaterialChunk>;
+/** A source whose text was given to the model for this run. */
+export const SourceRef = z.object({ material_id: z.string(), title: z.string(), chars: z.number().int() });
+export type SourceRef = z.infer<typeof SourceRef>;
 
 export const DraftResponse = z.object({
   mode: z.enum(["live", "demo"]),
@@ -49,6 +42,11 @@ export const DraftResponse = z.object({
   model: z.string().nullable(),
   data_version: z.string(),
   drafts: z.array(Draft),
-  evidence: z.object({ posts: z.array(RetrievedPost), chunks: z.array(MaterialChunk) }),
+  evidence: z.object({
+    posts: z.array(RetrievedPost),
+    sources: z.array(SourceRef).default([]),
+  }),
+  /** Titles of sources that were too long to give whole and were shortened (set by the web app). */
+  sources_cut: z.array(z.string()).default([]),
 });
 export type DraftResponse = z.infer<typeof DraftResponse>;

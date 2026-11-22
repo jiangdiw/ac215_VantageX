@@ -128,4 +128,32 @@ export const draftRun = pgTable(
   (t) => [index("draft_run_user_id_idx").on(t.userId, t.createdAt)],
 );
 
+/**
+ * The user's own sources: pasted notes and the text of PDFs (the file itself is not kept).
+ * Drafts give Claude the text of the sources the user picks; "internal" sources are never sent.
+ */
+export const material = pgTable(
+  "material",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    kind: text("kind").notNull(), // text (a note) | pdf
+    /** "note.md" for a note, otherwise the PDF's file name. */
+    source: text("source").notNull(),
+    /** The link a PDF was fetched from, when it came from "Paste a link". */
+    sourceUrl: text("source_url"),
+    permission: text("permission").notNull().default("publishable"), // publishable | internal
+    content: text("content").notNull(),
+    chars: integer("chars").notNull(),
+    pages: integer("pages"),
+    /** The text was cut at the per-source limit when it was saved. */
+    truncated: boolean("truncated").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("material_user_id_idx").on(t.userId, t.createdAt)],
+);
+
 export const authSchema = { user, session, account, verification };

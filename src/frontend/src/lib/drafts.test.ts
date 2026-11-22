@@ -23,3 +23,31 @@ describe("demo drafts", () => {
     expect(DraftRequest.safeParse({ idea: "A sufficiently long idea", n: 9 }).success).toBe(false);
   });
 });
+
+describe("draft response contract", () => {
+  const draft = { id: "d1", text: "A post.", rationale: "Why.", evidence_post_ids: [], score: null };
+  const base = { mode: "live", model: null, data_version: "v1", drafts: [draft], evidence: { posts: [] } };
+
+  it("accepts responses and stored runs that predate sources", () => {
+    const res = DraftResponse.parse(base);
+    expect(res.evidence.sources).toEqual([]);
+    expect(res.sources_cut).toEqual([]);
+    expect(res.drafts[0].evidence_source_ids).toEqual([]);
+  });
+
+  it("still reads stored runs from before sources, which carried excerpt ids", () => {
+    const res = DraftResponse.parse({ ...base, drafts: [{ ...draft, evidence_chunk_ids: ["c1"] }], evidence: { posts: [], chunks: [] } });
+    expect(res.drafts[0]).not.toHaveProperty("evidence_chunk_ids");
+    expect(res.drafts[0].evidence_source_ids).toEqual([]);
+  });
+
+  it("carries the sources a draft relies on", () => {
+    const res = DraftResponse.parse({
+      ...base,
+      drafts: [{ ...draft, evidence_source_ids: ["m-1"] }],
+      evidence: { posts: [], sources: [{ material_id: "m-1", title: "Lab notes", chars: 1234 }] },
+    });
+    expect(res.drafts[0].evidence_source_ids).toEqual(["m-1"]);
+    expect(res.evidence.sources[0].title).toBe("Lab notes");
+  });
+});

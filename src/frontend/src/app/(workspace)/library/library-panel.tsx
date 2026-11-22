@@ -1,12 +1,13 @@
 "use client";
 
-import { FileText, Lock, NotebookPen, PenLine, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
+import { FileText, Link2, Lock, NotebookPen, PenLine, Plus, ShieldCheck, Trash2, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { Badge, Button, Card, EmptyState, Input, Label, Segmented, Skeleton, Spinner, Textarea, cx } from "@/components/ui";
 import {
   ACCEPT,
+  MAX_SOURCE_CHARS,
   MAX_UPLOAD_BYTES,
   isSupportedFile,
   type Material,
@@ -33,10 +34,11 @@ async function readError(res: Response): Promise<string> {
 }
 
 function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCancel: () => void }) {
-  const [mode, setMode] = useState<"file" | "note">("file");
+  const [mode, setMode] = useState<"file" | "link" | "note">("file");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
+  const [link, setLink] = useState("");
   const [permission, setPermission] = useState<Permission>("publishable");
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,7 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
   function choose(f: File | undefined) {
     setError(null);
     if (!f) return;
-    if (!isSupportedFile(f.name)) return setError("Only PDF, .txt and .md files are supported for now.");
+    if (!isSupportedFile(f.name)) return setError("Only PDF files are supported.");
     if (f.size > MAX_UPLOAD_BYTES) return setError("Files can be up to 20 MB.");
     setFile(f);
     if (!title) setTitle(f.name.replace(/\.[^.]+$/, ""));
@@ -57,6 +59,7 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
     setError(null);
     const form = new FormData();
     if (mode === "file" && file) form.set("file", file);
+    if (mode === "link") form.set("url", link.trim());
     if (mode === "note") form.set("note", note);
     form.set("title", title);
     form.set("permission", permission);
@@ -71,7 +74,12 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
     }
   }
 
-  const ready = mode === "file" ? Boolean(file) : note.trim().length > 0 && title.trim().length > 0;
+  const ready =
+    mode === "file"
+      ? Boolean(file)
+      : mode === "link"
+        ? /^https:\/\/\S+\.\S+/i.test(link.trim())
+        : note.trim().length > 0 && note.length <= MAX_SOURCE_CHARS && title.trim().length > 0;
   return (
     <Card className="vx-rise p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -82,7 +90,8 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
             value={mode}
             onChange={setMode}
             options={[
-              { value: "file", label: "Upload file" },
+              { value: "file", label: "Upload PDF" },
+              { value: "link", label: "Paste a link" },
               { value: "note", label: "Write a note" },
             ]}
           />
@@ -127,11 +136,33 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
               ) : (
                 <>
                   <Upload className="size-6 text-subtle" strokeWidth={1.5} />
-                  <p className="mt-3 text-sm font-medium">Drop a paper or notes here, or click to browse</p>
-                  <p className="mt-1 text-xs text-subtle">PDF, .txt or .md · up to 20 MB · PDFs need a text layer</p>
+                  <p className="mt-3 text-sm font-medium">Drop a paper here, or click to browse</p>
+                  <p className="mt-1 text-xs text-subtle">PDF only · up to 20 MB · PDFs need a text layer</p>
                 </>
               )}
             </label>
+          ) : mode === "link" ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="paper-link">Paper link</Label>
+              <div className="relative">
+                <Link2 className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
+                <Input
+                  id="paper-link"
+                  type="url"
+                  inputMode="url"
+                  autoComplete="off"
+                  className="pl-9"
+                  value={link}
+                  onChange={(e) => setLink(e.target.value)}
+                  placeholder="https://arxiv.org/abs/2401.01234"
+                />
+              </div>
+              <p className="text-xs text-subtle">
+                An https link to a PDF. arXiv and OpenReview paper pages work too. We download the PDF once, keep its
+                text for your drafts, and don&apos;t keep the file. Pages behind a login can&apos;t be fetched; upload
+                those instead.
+              </p>
+            </div>
           ) : (
             <div className="space-y-1.5">
               <Label htmlFor="note">Note</Label>
@@ -142,6 +173,9 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Results, numbers, context the drafts can rely on. e.g. The judge agreed with human raters on 5 of 8 task families; the gap is largest on code review."
               />
+              <p className={cx("text-xs", note.length > MAX_SOURCE_CHARS ? "text-danger" : "text-subtle")}>
+                {note.length.toLocaleString("en-US")} / {MAX_SOURCE_CHARS.toLocaleString("en-US")} characters
+              </p>
             </div>
           )}
           <div className="space-y-1.5">
@@ -150,7 +184,7 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
               id="title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={mode === "note" ? "e.g. Judge agreement results" : "Defaults to the file name"}
+              placeholder={mode === "note" ? "e.g. Judge agreement results" : mode === "link" ? "Defaults to the paper id in the link" : "Defaults to the file name"}
               maxLength={200}
             />
           </div>
@@ -190,7 +224,7 @@ function AddSource({ onAdded, onCancel }: { onAdded: (m: Material) => void; onCa
       )}
       <div className="mt-5 flex items-center justify-end gap-2 border-t border-line pt-4">
         <span className="mr-auto text-xs text-subtle">
-          {busy ? "Extracting text and indexing passages… large PDFs take up to a minute." : "Only you can see your sources."}
+          {busy ? (mode === "link" ? "Downloading the PDF and reading its text… up to a minute." : mode === "file" ? "Reading the PDF's text… large files take a few seconds." : "Saving…") : "Only you can see your sources."}
         </span>
         <Button variant="ghost" onClick={onCancel} disabled={busy}>
           Cancel
@@ -260,7 +294,8 @@ function MaterialRow({
           <p className="mt-0.5 truncate text-xs text-subtle">
             {m.kind === "text" ? "Note" : m.source} ·{" "}
             {m.pages && m.kind === "pdf" ? `${m.pages} page${m.pages === 1 ? "" : "s"} · ` : ""}
-            {m.chunks} passage{m.chunks === 1 ? "" : "s"} indexed · added {day(m.added_at)}
+            {m.chars.toLocaleString("en-US")} characters
+            {m.truncated ? ` (cut at ${MAX_SOURCE_CHARS.toLocaleString("en-US")})` : ""} · added {day(m.added_at)}
           </p>
         </div>
         {readOnly ? (
@@ -339,9 +374,7 @@ export function LibraryPanel() {
         {list && readOnly && (
           <Card className="flex items-start gap-3 p-4 text-sm text-muted">
             <Lock className="mt-0.5 size-4 shrink-0" />
-            {list.mode === "demo"
-              ? "This deployment runs in demo mode without the ML API, so sources can't be indexed."
-              : "The demo workspace is shared and read-only. Sign in with your own account to add sources."}
+            The demo workspace is shared and read-only. Sign in with your own account to add sources.
           </Card>
         )}
         {!readOnly && !adding && (
@@ -397,12 +430,12 @@ export function LibraryPanel() {
           <h2 className="text-sm font-medium">How sources are used</h2>
           <ol className="mt-3 space-y-3 text-sm text-muted">
             <li>
-              <span className="text-fg">1. Indexed privately.</span> Text is split into passages and embedded in your
-              personal index. Only you can search it.
+              <span className="text-fg">1. Stored privately.</span> We keep the text of your note or PDF (not the file
+              itself). Only you can see it.
             </li>
             <li>
-              <span className="text-fg">2. Cited in drafts.</span> Drafting retrieves the passages closest to your idea
-              from <em>publishable</em> sources; each draft shows which ones it used.
+              <span className="text-fg">2. Used in drafts.</span> When you draft, the text of the <em>publishable</em>{" "}
+              sources you pick goes to Claude, up to {MAX_SOURCE_CHARS.toLocaleString("en-US")} characters in total.
             </li>
             <li>
               <span className="text-fg">3. Internal stays internal.</span> Internal sources never reach the drafting
@@ -423,7 +456,7 @@ export function LibraryPanel() {
           </Card>
         )}
         <p className="px-1 text-xs leading-relaxed text-subtle">
-          Coming next: screenshots (OCR), links and voice notes, and keeping the original files.
+          Coming next: screenshots (OCR), voice notes, and keeping the original files.
         </p>
       </aside>
     </div>

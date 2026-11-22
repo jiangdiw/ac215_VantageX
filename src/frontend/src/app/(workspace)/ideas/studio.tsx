@@ -10,12 +10,13 @@ import type { DraftResponse } from "@/lib/drafts-contract";
 import type { Material, MaterialList } from "@/lib/materials-contract";
 import type { RetrieveResponse, RetrievedPost } from "@/lib/retrieval-contract";
 import type { DraftRunDetail, DraftRunSummary } from "@/lib/runs";
+import type { TrendSuggestion } from "@/lib/trends-contract";
 
 import { DraftResults, quote } from "./drafts";
 import { PostCard } from "./post-card";
 import { SourcesPicker } from "./sources-picker";
+import { TrendingRow } from "./trending-row";
 
-const EXAMPLES = ["LLM-as-judge reliability", "retrieval-augmented generation evaluation", "reward hacking in RLHF"];
 const N_DRAFTS = 3;
 
 type Busy = "search" | "draft" | "open" | null;
@@ -100,8 +101,16 @@ export function Studio({ initial }: { initial: StudioLink }) {
   const restoreRun = useCallback((id: string) => {
     call<DraftRunDetail>(`/api/drafts/${id}`)
       // The similar posts are not stored with the run: fetch them again so format references resolve.
-      .then(async (run) => [run, await call<RetrieveResponse>("/api/retrieve", { query: run.idea, k: run.contextK })] as const)
-      .then(([run, similar]) => {
+      .then(
+        async (run) =>
+          [
+            run,
+            await call<RetrieveResponse>("/api/retrieve", { query: run.idea, k: run.contextK }),
+            // Titles of the sources the drafts cite; a source deleted since then simply shows no chip.
+            await call<MaterialList>("/api/materials").catch(() => ({ read_only: false, materials: [] as Material[] })),
+          ] as const,
+      )
+      .then(([run, similar, lib]) => {
         setQuery(run.idea);
         setK(run.contextK);
         setData(similar);
@@ -113,7 +122,11 @@ export function Studio({ initial }: { initial: StudioLink }) {
             model: run.model,
             data_version: run.dataVersion ?? "unknown",
             drafts: run.items,
-            evidence: { posts: [], chunks: [] },
+            evidence: {
+              posts: [],
+              sources: lib.materials.map((m) => ({ material_id: m.material_id, title: m.title, chars: m.chars })),
+            },
+            sources_cut: [],
           },
         });
       })
@@ -136,17 +149,29 @@ export function Studio({ initial }: { initial: StudioLink }) {
   }, [loadHistory, restoreRun, initial.run]);
 
   /** Similar posts (and the resonance estimate) for the current text. Drafts for other text are cleared. */
-  async function search() {
+  async function search(q: string = text, count: number = k) {
     setBusy("search");
     setError(null);
     try {
-      setData(await call<RetrieveResponse>("/api/retrieve", { query: text, k }));
-      if (drafts && drafts.idea !== text) setDrafts(null);
+      setData(await call<RetrieveResponse>("/api/retrieve", { query: q, k: count }));
+      if (drafts && drafts.idea !== q) setDrafts(null);
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setBusy(null);
     }
+  }
+
+  /**
+   * A trending name was clicked: start a post about it. The box gets a starter sentence (the user adds their own
+   * angle; drafts still state only facts from the idea and the user's sources), and the 3 closest posts load.
+   */
+  function pickTrend(t: TrendSuggestion) {
+    const starter = `Write a post about ${t.display}`;
+    setQuery(starter);
+    setK(3);
+    input.current?.focus();
+    void search(starter, 3);
   }
 
   /** New candidate posts for the current text, plus its similar posts if they are not on screen yet. */
@@ -186,6 +211,7 @@ export function Studio({ initial }: { initial: StudioLink }) {
   return (
     <div className="space-y-6">
       <FlowStrip steps={steps} />
+      <TrendingRow onPick={pickTrend} disabled={busy !== null} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-6">
           <form
@@ -208,24 +234,8 @@ export function Studio({ initial }: { initial: StudioLink }) {
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.length >= 10 && busy === null) draft();
                 }}
                 placeholder="What do you want to post about? Describe an idea or paste a rough draft, e.g. We found LLM judges disagree with human raters on 3 of 8 tasks…"
-                className="resize-none border-0 bg-transparent px-5 pt-4 text-[15px] focus:border-0"
+                className="resize-none border-0 bg-transparent px-5 pb-3 pt-4 text-[15px] focus:border-0"
               />
-              <div className="flex flex-wrap items-center gap-2 px-5 pb-3">
-                <span className="text-xs text-subtle">Try</span>
-                {EXAMPLES.map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    onClick={() => {
-                      setQuery(ex);
-                      input.current?.focus();
-                    }}
-                    className="rounded-full border border-line px-3 py-1 text-xs text-muted transition-colors hover:border-line-strong hover:text-fg"
-                  >
-                    {ex}
-                  </button>
-                ))}
-              </div>
               <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2.5">
                 <SourcesPicker materials={materials} selected={sources} onChange={setSources} />
                 <label htmlFor="k" className="sr-only">

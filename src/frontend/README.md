@@ -27,6 +27,7 @@ Copy `.env.example` to `.env.local` (git-ignored). Production values: [docs/infr
 | `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER`, `DB_ROLE` | Cloud SQL via the Node connector with IAM auth (your Google email locally) |
 | `DATABASE_URL` | Alternative: plain Postgres URL (overrides the Cloud SQL settings) |
 | `BACKEND_URL` | ML API base URL; unset = demo retrieval and demo drafts |
+| `TREND_API_URL` | Trend API base URL (Cloud Run `vantagex-trend-api`); unset = demo trend suggestions |
 
 ## Database
 
@@ -47,7 +48,7 @@ src/
 │   ├── (workspace)/            signed-in area, shared AppShell
 │   │   ├── overview/ library/ ideas/ published/ experiments/ account/
 │   ├── actions/                Server Actions: auth.ts (demo sign-in, sign out), account.ts (profile, set password)
-│   └── api/                    auth/[...all] (Better Auth), retrieve, drafts (POST), health (GET)
+│   └── api/                    auth/[...all] (Better Auth), retrieve, drafts (POST), trends (GET), health (GET)
 ├── components/                 ui.tsx (primitives), app-shell.tsx, nav-links.tsx
 ├── db/                         schema.ts (Drizzle), index.ts (Cloud SQL connector / DATABASE_URL)
 ├── lib/
@@ -55,6 +56,7 @@ src/
 │   ├── dal.ts                  Data Access Layer (all auth checks)
 │   ├── profile-store.ts        profile table access
 │   ├── retrieval*.ts drafts*.ts  API contracts (zod), demo implementations, backend clients
+│   ├── trends*.ts              trend suggestions: contract (zod), demo data, server-side client with a 5-minute cache
 ├── demo/peer-posts.json        synthetic sample (from data/sample, labels from src/ingest)
 └── proxy.ts                    optimistic redirects to /signin
 drizzle/                        SQL migrations (committed)
@@ -76,7 +78,11 @@ scripts/                        migrate.ts, seed-demo.ts, db-bootstrap.{ts,sql}
 
 `POST /api/drafts` (signed-in) proxies to `POST {BACKEND_URL}/draft`, or returns demo drafts; schema in
 `src/lib/drafts-contract.ts` (`{idea, n, context_k, material_ids}` → `{mode, model, data_version, drafts[{id, text,
-rationale, evidence_post_ids, score}]}`). Every run is stored in `draft_run`.
+rationale, evidence_post_ids, evidence_source_ids, score}], evidence{posts, sources}, sources_cut}`). Every run is
+stored in `draft_run`. Before calling the backend the server reads the user's publishable sources (`publishableTexts`,
+owner-scoped; none selected = all) and sends their text, fitted to 100,000 characters in total (`fitSources`: short
+sources whole, long ones share the rest; `sources_cut` names the shortened ones). Tests: `src/lib/material-text.test.ts`,
+`src/lib/drafts.test.ts`, and `src/api/tests/test_api.py` on the ML API side.
 
 `POST /api/retrieve` (signed-in) proxies to `POST {BACKEND_URL}/retrieve`, or answers from demo data.
 
@@ -93,6 +99,34 @@ rationale, evidence_post_ids, score}]}`). Every run is stored in `draft_run`.
 }
 ```
 The zod schemas in `src/lib/retrieval-contract.ts` are the source of truth; the backend must return this shape.
+
+`GET /api/trends` (signed-in) returns the trend model's top names for the "Trending in AI" row above the idea box:
+
+```jsonc
+{ "mode": "live" | "demo", "as_of_week": "2026-11-09",
+  "items": [{ "name": "qwen3.8", "display": "Qwen3.8", "score": 0.92,
+              "sources": ["arxiv", "hackernews"], "reason": "spread here from another platform" }] }
+```
+The route calls `{TREND_API_URL}/trends?view=lasting&limit=10` server-side (the browser never calls the trend API), keeps
+the first 3 names in the model's order after skipping generic names (`GENERIC_NAMES` in `src/lib/trends.ts`), and caches
+the answer for 5 minutes per instance. Without `TREND_API_URL` it returns 3 demo names; if the trend API is down the
+route answers 502 and the row is hidden. Clicking a name puts "Write a post about <name>" in the idea box, sets "Top 3
+posts" and runs "Find similar posts"; drafting still states only facts from the idea and the user's sources.
+Contracts: `src/lib/trends-contract.ts`. Tests: `src/lib/trends.test.ts`.
+
+Sources (Library) live in the web app's database, table `material` (no ML API involved). `POST /api/materials`
+(multipart, own account only) takes exactly one of `note` (pasted text, needs a title), `file` (a PDF, up to 20 MB) or
+`url` (an https link to a PDF), plus `permission` and an optional `title`. The text of a PDF is extracted on the server
+(`src/lib/pdf-text.ts`, library `unpdf`; scanned PDFs without a text layer are refused, at most 300 pages) and the file
+itself is not kept. At most 100,000 characters are kept per source (a longer PDF is cut and marked; a longer note is
+refused) and at most 50 sources per user. `GET /api/materials` lists them, `PATCH` changes `publishable` / `internal`,
+`DELETE` removes one; every query is scoped to the signed-in user.
+
+Links: the Next.js server downloads the PDF itself (`src/lib/paper-link.ts`); arXiv (`/abs/…`) and OpenReview
+(`/forum?id=…`) pages are rewritten to their PDF. Safety rules: https only, default port, no user name or password, no
+IP addresses or local names; every DNS answer must be a public address (private, loopback and cloud-metadata ranges are
+refused, which also stops DNS rebinding); at most 3 redirects, each checked again; 30 s timeout; at most 20 MB; the body
+must start with `%PDF-`. Tests: `src/lib/paper-link.test.ts`, `src/lib/material-text.test.ts`, `src/lib/pdf-text.test.ts`.
 
 ## Container
 

@@ -53,8 +53,8 @@ Two data pipelines feed the app. The left one (peer posts) powers retrieval; the
 | Trend API (FastAPI) | `src/trend_api/` | Live on Cloud Run: https://vantagex-trend-api-977384219102.us-central1.run.app (`/health`, `/meta`, `/trends`, `/trends/{name}`, `/docs`) |
 | Web app (Next.js) | `src/frontend/` | Live on Cloud Run: https://vantagex-web-977384219102.us-central1.run.app (email + demo sign-in; Google once the OAuth client exists), retrieval and drafting |
 | App database | Cloud SQL `vantagex-db` (Postgres 17, Drizzle) | Live: users, sessions, profiles, retrieval and draft runs |
-| ML API (FastAPI) | `src/api/` | Live on VM `vantagex-ml`: `/retrieve`, `/draft` (Claude, mock without key), `/materials` |
-| Vector DB | ChromaDB on VM `vantagex-ml` (local: `docker-compose.yml`) | Live: peer index (Bluesky snapshot) + personal index (user material) |
+| ML API (FastAPI) | `src/api/` | Live on VM `vantagex-ml`: `/retrieve`, `/draft` (Claude, mock without key; receives the user's sources as text) |
+| Vector DB | ChromaDB on VM `vantagex-ml` (local: `docker-compose.yml`) | Live: peer index (Bluesky snapshot). User sources are stored as text in Cloud SQL, not in the vector DB |
 
 Trend data does not go through Chroma: `src/collect` writes to `gs://vantagex-ac215-data/trends/` every day and freezes a new data version every week; the trend model reads a frozen version (`data/trends-<snapshot>.dvc` or `gs://…/trends/frozen/`) and records which one it used.
 
@@ -65,7 +65,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 ```
 .
 ├── src/                    # one folder per service; each has its own pyproject.toml (+ Dockerfile, uv.lock)
-│   ├── api/                # FastAPI ML service: retrieval, personal index, grounded drafting (Claude)
+│   ├── api/                # FastAPI ML service: retrieval, grounded drafting (Claude)
 │   ├── collect/            # trend data: 5 platforms, backfill + daily + weekly frozen versions (see src/collect/README.md)
 │   ├── crawl/              # Bluesky crawler, canonical post.v2 schema, source adapters (see src/crawl/README.md)
 │   ├── frontend/           # Next.js web app: workspace UI, sign-in, retrieval (see src/frontend/README.md)

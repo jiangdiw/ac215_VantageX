@@ -67,11 +67,12 @@ describe("anonymize", () => {
           text: "Thanks @Sample_Researcher and @my_coauthor!",
           rationale: "Modeled on @sample_researcher's post and @other_peer's thread.",
           evidence_post_ids: ["1"],
-          evidence_chunk_ids: [],
+          evidence_source_ids: [],
           score: null,
         },
       ],
-      evidence: { posts: [post("sample_researcher")], chunks: [] },
+      evidence: { posts: [post("sample_researcher")], sources: [] },
+      sources_cut: [],
     };
     const out = anonymizeDrafts(res);
     expect(out.drafts[0].text).toBe("Thanks @S***r and @my_coauthor!");
@@ -85,7 +86,7 @@ describe("anonymize", () => {
       text: "t",
       rationale: "Like @sample_researcher.",
       evidence_post_ids: [],
-      evidence_chunk_ids: [],
+      evidence_source_ids: [],
       score: null,
     });
     expect(d.rationale).toBe("Like @s***r.");

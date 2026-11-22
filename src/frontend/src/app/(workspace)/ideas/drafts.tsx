@@ -51,8 +51,8 @@ export function DraftResults({
   /** Set when reopened from history. */
   savedAt?: string;
 }) {
-  const chunkById = new Map(res.evidence.chunks.map((c) => [c.chunk_id, c]));
-  const usedChunks = res.evidence.chunks.length;
+  const sourceById = new Map(res.evidence.sources.map((s) => [s.material_id, s]));
+  const usedSources = res.evidence.sources.length;
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -75,10 +75,16 @@ export function DraftResults({
         )}
         <span>
           {res.drafts.length} new posts in different angles. Facts come only from your idea
-          {usedChunks > 0 && ` and ${usedChunks} passage${usedChunks === 1 ? "" : "s"} from your sources`}; similar posts
-          shaped the format, not the content. Nothing is posted.
+          {usedSources > 0 && ` and ${usedSources} source${usedSources === 1 ? "" : "s"} you added`}; similar posts shaped
+          the format, not the content. Nothing is posted.
         </span>
       </p>
+      {res.sources_cut.length > 0 && (
+        <p className="text-[13px] text-warning">
+          Too much source text for one request, so {res.sources_cut.map((t) => quote(t, 40)).join(", ")}{" "}
+          {res.sources_cut.length === 1 ? "was" : "were"} shortened. Pick fewer sources to give each one whole.
+        </p>
+      )}
       {res.drafts.map((d, i) => (
         <Card key={d.id} className="vx-rise p-5" style={{ animationDelay: `${i * 60}ms` }}>
           <div className="flex items-start gap-3">
@@ -90,14 +96,14 @@ export function DraftResults({
           </div>
           <div className="mt-3 space-y-2 pl-9 text-[13px]">
             <p className="text-muted">{d.rationale}</p>
-            {d.evidence_chunk_ids.some((id) => chunkById.has(id)) && (
+            {d.evidence_source_ids.some((id) => sourceById.has(id)) && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-subtle">Facts from</span>
-                {d.evidence_chunk_ids.map((id) => {
-                  const c = chunkById.get(id);
-                  return c ? (
+                {d.evidence_source_ids.map((id) => {
+                  const s = sourceById.get(id);
+                  return s ? (
                     <Chip key={id} icon={<FileText className="size-3.5" />}>
-                      {c.title}, p. {c.page}
+                      {s.title}
                     </Chip>
                   ) : null;
                 })}

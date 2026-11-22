@@ -78,6 +78,7 @@ Active item: `bg-surface-2` + `text-fg`; inactive: `text-muted`. The user menu l
 | Inputs | 40px height, `bg-surface-2`, label above (13px muted), inline error below in `text-danger`. |
 | Agent panel | `AgentMark` + "VantageX" + context chip; user messages right-aligned in `bg-surface-3`; agent messages plain text with the mark; an "Evidence" list of linked sources; composer at the bottom. |
 | Empty state | Icon in a circle, one-line title, one-sentence explanation, optional single action. |
+| Trending row | "Trending in AI" above the idea box: the trend model's top 3 names as outlined pills (neutral style, no gradient), a tooltip that explains the ranking, "as of <week>" from the API (or a "Demo data" badge). A pill's `title` gives the strongest reason. Click = start a post about it. Hidden when the trend API is unreachable. |
 
 ## States
 
@@ -95,6 +96,7 @@ Active item: `bg-surface-2` + `text-fg`; inactive: `text-muted`. The user menu l
   and last character (`s***r`), display names are not shown, draft rationales mask every @mention, and there
   is no link to the original post. Post text and media are shown. Done server-side in
   `src/frontend/src/lib/anonymize.ts`.
+- Trend suggestions are a ranking, not a prediction: say "Trending in AI", never "will be hot"; always show the week the scores describe.
 - Dates as `YYYY-MM-DD` in data views, `Mon D` in feeds. Large numbers with thousands separators.
 
 ## Accessibility

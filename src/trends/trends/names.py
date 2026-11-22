@@ -27,7 +27,7 @@ _COMMON_CAPS = {
     "DNS", "VPS", "VPN", "SMS", "SSH", "TCP", "UDP", "IP", "CDN", "AST", "EMA", "FFT", "EDA", "KL", "IOU", "MSE",
     "MAE", "RMSE", "AUC", "ROC", "SVM", "PCA", "CNN", "RNN", "GAN", "VAE", "MLP", "GDPR", "NIST", "IPO", "AMD",
     "YC", "SSD", "RAM", "USB", "LED", "CSV", "PNG", "JPG", "SVG", "GIF", "MP4", "RSS", "SEO", "CRM", "ERP", "STDIO",
-    "OCR", "TTS", "ASR", "STT", "NER", "POS", "KV",
+    "OCR", "TTS", "ASR", "STT", "NER", "POS", "KV", "CO2",
 }
 # Hyphenated words like "AI-powered" or "LLM-based" are descriptions, not names.
 _GENERIC_TAILS = {

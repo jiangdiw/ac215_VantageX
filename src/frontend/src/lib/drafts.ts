@@ -2,6 +2,8 @@ import "server-only";
 
 import { anonymizeDrafts } from "./anonymize";
 import { DraftResponse, type DraftRequest } from "./drafts-contract";
+import { fitSources } from "./material-text";
+import { publishableTexts } from "./materials";
 import { RetrieveRequest } from "./retrieval-contract";
 import { demoRetrieve } from "./retrieval-demo";
 import { BackendError } from "./retrieval";
@@ -19,14 +21,17 @@ async function generateDraftsRaw(req: DraftRequest, userId: string): Promise<Dra
   const backend = process.env.BACKEND_URL;
   if (!backend) return demoDrafts(req);
 
+  // The user's publishable sources, whole, read from our own database (owner-scoped; internal sources
+  // never leave it). They are sent as text, so the ML API keeps no per-user data.
+  const { sources, cut } = fitSources(await publishableTexts(userId, req.material_ids));
+
   let res: Response;
   try {
     res = await fetch(new URL("/draft", backend), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      // user_id comes from the session (server-side); it selects the user's personal index.
-      body: JSON.stringify({ ...req, user_id: userId }),
-      signal: AbortSignal.timeout(90_000),
+      body: JSON.stringify({ idea: req.idea, n: req.n, context_k: req.context_k, sources }),
+      signal: AbortSignal.timeout(120_000),
       cache: "no-store",
     });
   } catch (err) {
@@ -35,7 +40,7 @@ async function generateDraftsRaw(req: DraftRequest, userId: string): Promise<Dra
   if (!res.ok) throw new BackendError(`Draft service returned ${res.status}`);
   const parsed = DraftResponse.safeParse(await res.json());
   if (!parsed.success) throw new BackendError("Draft service returned an unexpected response");
-  return parsed.data;
+  return { ...parsed.data, sources_cut: cut };
 }
 
 const DEMO_ANGLES = [
@@ -56,7 +61,7 @@ export function demoDrafts(req: DraftRequest): DraftResponse {
       text: `${angle.lead} ${idea.charAt(0).toLowerCase()}${idea.slice(1)}`.slice(0, 280),
       rationale: angle.rationale,
       evidence_post_ids: ids.slice(0, req.context_k),
-      evidence_chunk_ids: [],
+      evidence_source_ids: [],
       score: null,
     };
   });
@@ -65,6 +70,7 @@ export function demoDrafts(req: DraftRequest): DraftResponse {
     model: null,
     data_version: evidence.data_version,
     drafts,
-    evidence: { posts: evidence.results.slice(0, req.context_k), chunks: [] },
+    evidence: { posts: evidence.results.slice(0, req.context_k), sources: [] },
+    sources_cut: [],
   };
 }

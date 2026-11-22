@@ -45,12 +45,12 @@ knn = "n/a" if k["value"] is None else f"{k['value']:+.3f} ({rel(k['value'])})"
 out += ["", f"knn(x) = {knn}, from {k['n_used']} labeled neighbours in the last 30 days.", ""]
 out += ["## 2. Grounded drafting", "", "Request `POST /draft`:", "", "```json", json.dumps(d["draft_request"]), "```", ""]
 ev = draft["evidence"]
-out.append(f"Model: `{draft['model'] or 'mock generator'}`. Evidence: {len(ev['chunks'])} excerpt(s) from the user's material, {len(ev['posts'])} peer post(s).")
+out.append(f"Model: `{draft['model'] or 'mock generator'}`. Evidence: {len(ev.get('sources', []))} source(s) from the user's material, {len(ev['posts'])} peer post(s).")
 out.append("")
-for c in ev["chunks"]:
-    out.append(f"- excerpt `{c['chunk_id']}` ({c['title']}, p. {c['page']}, similarity {c['similarity']:.3f}): {short(c['text'], 120)}")
+for s in ev.get("sources", []):
+    out.append(f"- source `{s['material_id']}` ({s['title']}, {s['chars']} characters)")
 out.append("")
 for dr in draft["drafts"]:
     out += [f"- **{dr['id']}**: {dr['text']}", f"  - rationale: {dr['rationale']}",
-            f"  - cites excerpts {dr['evidence_chunk_ids']} and posts {dr['evidence_post_ids']}"]
+            f"  - cites sources {dr.get('evidence_source_ids', [])} and posts {dr['evidence_post_ids']}"]
 print("\n".join(out))

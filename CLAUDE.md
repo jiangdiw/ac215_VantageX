@@ -5,7 +5,7 @@ Guidance for coding agents (and humans) working in this repo. Project overview: 
 ## Layout
 - `src/crawl/`: Bluesky crawler (public API, no login), canonical `post.v2` schema, snapshot crawl CLI. Details: `src/crawl/README.md`.
 - `src/ingest/`, `src/retrieve/`: containers; clean/label/chunk/embed into Chroma, and the retrieval example.
-- `src/api/`: FastAPI ML service (retrieval, personal index, grounded drafting with Claude). Runs on VM `vantagex-ml`; RAG design in `docs/infrastructure.md`.
+- `src/api/`: FastAPI ML service (retrieval, grounded drafting with Claude). Runs on VM `vantagex-ml`; RAG design in `docs/infrastructure.md`.
 - `src/frontend/`: Next.js 16 web app (App Router, Cache Components). Details: `src/frontend/README.md`; UI rules: `docs/ui_spec.md`.
 - `data/`: `accounts/` (handle lists + account annotations, in git), `raw/` and `canonical/` (DVC only, never git), `raw-<snap>.dvc` and `canonical-<snap>.dvc` pointers (in git), `sample/` (synthetic).
 - `docs/`: `gcp_setup.md` (cloud project), `data_workflow.md` (crawl -> DVC -> GCS), `account_annotations.md` (subfield / role / affiliation definitions), `msN/` (milestone write-ups).
@@ -32,7 +32,7 @@ Full data procedure: [docs/data_workflow.md](docs/data_workflow.md).
 - Push one snapshot at a time by name (`make data-push SNAPSHOT=...`). Never push whole `data/raw` or `data/canonical` folders.
 - Downstream code reads the canonical schema (`to_pipeline_record` / `posts_flat.jsonl`), never source-specific fields. A new data source means a new adapter in `src/crawl/adapters/`.
 - Schema field names are English and follow the Bluesky AT Protocol where possible. If the post or account schema changes, regenerate `schemas/post.v2.schema.json` and `schemas/account.v2.schema.json` with `write_json_schema` in `src/crawl/bluesky.py` (a test checks them), and bump the version for breaking changes.
-- Claude calls live only in `src/api` (key in Secret Manager `vantagex-anthropic-api-key`); default model `claude-opus-5-5`. Drafts may state only facts from the user's idea or publishable material; `internal` material never goes to the model.
+- Claude calls live only in `src/api` (key in Secret Manager `vantagex-anthropic-api-key`); default model `claude-opus-5-5`. Drafts may state only facts from the user's idea or publishable sources (stored as text in Postgres, sent with each `/draft` request); `internal` sources never leave the database.
 - Account annotations use the controlled vocabularies in `schema.py` (`Subfield`, `Role`); never invent new values in data files.
 - Tests use synthetic fixtures only, never real post text.
 - Frontend: Next.js 16 changed APIs (Proxy replaces Middleware, Cache Components). Read `node_modules/next/dist/docs/` before changing framework code. Auth checks go through `src/lib/dal.ts`; session reads sit inside `<Suspense>`. Follow `docs/ui_spec.md` (tokens, components, states). Public pages never show full scraped post text.

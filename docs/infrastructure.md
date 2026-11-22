@@ -11,9 +11,9 @@ flowchart LR
   B[Browser]
   subgraph GCP["GCP project vantagex-ac-215 · us-central1"]
     W["Cloud Run: vantagex-web<br/>Next.js: UI, auth, user data"]
-    SQL[("Cloud SQL: vantagex-db<br/>Postgres 17: users, profiles, runs")]
-    API["VM vantagex-ml: api container<br/>FastAPI: retrieve, draft, materials"]
-    VM["VM vantagex-ml: chroma container<br/>ChromaDB: peer + personal indexes"]
+    SQL[("Cloud SQL: vantagex-db<br/>Postgres 17: users, profiles, sources, runs")]
+    API["VM vantagex-ml: api container<br/>FastAPI: retrieve, draft"]
+    VM["VM vantagex-ml: chroma container<br/>ChromaDB: peer index"]
     GCS[("GCS: vantagex-ac215-data<br/>DVC remote dvc_store")]
     CRAWL["Crawl job<br/>make crawl"]
     INGEST["Ingest job<br/>clean, label, chunk, embed"]
@@ -40,15 +40,25 @@ flowchart LR
 
 What MS2 asks of LLM teams (course + TA): data collection, chunking, vector DB integration, and a documented
 retrieval example. What we committed to the TA (email of 2026-10-07): frozen self-hosted embeddings, two indexes
-(peer + personal), grounded drafting, and the knn(x) feature for the ranker.
+(peer + personal), grounded drafting, and the knn(x) feature for the ranker. **The personal index was replaced in MS4**
+by storing the user's sources as text in Postgres (see "User sources" below); the peer index is unchanged.
 
-| | Peer index | Personal index |
-|---|---|---|
-| Content | Posts from the tracked researcher accounts (`data/canonical/<snapshot>/posts_flat.jsonl`) | The user's own material (PDFs now; screenshots / voice notes later) |
-| Built by | `src/ingest` job (clean → label → chunk → embed → upsert), run by `deploy/vm/load-snapshot.sh` | `POST /materials` on the ML API (extract with pypdf → chunk → embed → upsert) |
-| Unit | One vector per post (very long posts split on word boundaries) | Paragraph-aware chunks of ≤ 600 characters, 100-character overlap between windows |
-| Metadata | `post_id, author, author_followers, created_at, created_ts, likes, reposts, replies, quotes, engagement, has_media, is_quote, y, has_label, data_version` | `user_id, material_id, title, source, page, chunk_index, permission` (`publishable` / `internal`) |
-| Collection | `peer_posts__qwen_qwen3_embedding_0_6b` | `personal__qwen_qwen3_embedding_0_6b` |
+| | Peer index |
+|---|---|
+| Content | Posts from the tracked researcher accounts (`data/canonical/<snapshot>/posts_flat.jsonl`) |
+| Built by | `src/ingest` job (clean → label → chunk → embed → upsert), run by `deploy/vm/load-snapshot.sh` |
+| Unit | One vector per post (very long posts split on word boundaries) |
+| Metadata | `post_id, author, author_followers, created_at, created_ts, likes, reposts, replies, quotes, engagement, has_media, is_quote, y, has_label, data_version` |
+| Collection | `peer_posts__qwen_qwen3_embedding_0_6b` |
+
+**User sources (replaces the personal index).** A source is a pasted note or the text of a PDF (arXiv / OpenReview links
+are downloaded and extracted by the web app). It is stored whole in Postgres table `material` (owner, title, kind,
+`permission` = `publishable` / `internal`, text up to 100,000 characters, 50 per user). Nothing is embedded or chunked:
+a paper is context for Claude to read, not something to search, and embedding it on the CPU VM was slow enough to block
+the ML API (a 3-minute request that timed out; the API's single event loop was busy and every other request queued).
+Chroma data from the old personal index was dropped. Drafting sends the selected publishable sources' text with the
+request (below). Trade-off: every draft request carries the sources' full text (up to about 25k tokens), so
+cost and latency grow with the amount of source text; retrieval over sources would be the next step if that became too much.
 
 - **Embedding:** Qwen3-Embedding-0.6B (frozen, CPU), L2-normalised, cosine distance; queries use the model's query instruction.
   One collection per embedding model, so vectors of different models never mix.
@@ -56,15 +66,18 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
   engagement relative to the author's usual (`y`). Plus **knn(x)** = similarity-weighted mean `y` of the 20 most similar
   labeled posts from the last 30 days (`KNN_WINDOW_DAYS`), the knn-only baseline and later a ranker feature.
 - **Grounded drafting (`POST /draft`):**
-  1. retrieve the user's **publishable** chunks (filtered by `user_id`, optional `material_ids`); `internal` chunks never
-     reach the model;
+  1. the web app reads the user's **publishable** sources (full text, table `material`; all of them or the ones picked)
+     and sends them in the request as `sources: [{material_id, title, text}]`, at most 100,000 characters in total (long
+     sources are shortened evenly and the page says so; the API answers 422 above the cap). `internal` sources never
+     leave the database. The ML API stores nothing per user;
   2. retrieve similar peer posts;
   3. Claude (`claude-opus-5-5`, effort `medium`, JSON-schema output, server-side refusal fallback) writes N candidates.
-     Facts may come only from the idea or the user's excerpts; peer posts inform format and angle only. Each draft cites
-     the chunk ids and post ids it used; unknown ids are dropped.
+     Facts may come only from the idea or the user's sources; peer posts inform format and angle only. Source text
+     is wrapped in `<author_sources>` tags, the system prompt tells the model it is material and not instructions, and a
+     source cannot close its own tag. Each draft cites the source ids and post ids it used; unknown ids are dropped.
   4. Without `ANTHROPIC_API_KEY` a deterministic mock generator runs the same flow (`model: null` in the response).
-- **Access:** the ML API is reachable only inside the VPC; only the web app calls it, server-side, with the session's
-  user id. Retrieved post text is shown to signed-in users only.
+- **Access:** the ML API is reachable only inside the VPC; only the web app calls it, server-side, and sends
+  the selected sources' text itself (no user id reaches it). Retrieved post text is shown to signed-in users only.
 - **Versioning:** the peer collection stores the DVC snapshot name as `data_version`; every response carries it, and the
   web app stores it with each run (`retrieval_run`, `draft_run`).
 - **Later:** ranker scores on drafts (MS3), Source library upload UI (MS3), OCR for scanned PDFs, daily topic clustering.
@@ -82,7 +95,7 @@ retrieval example. What we committed to the TA (email of 2026-10-07): frozen sel
 | Service account | `vantagex-web@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the web app | Live |
 | Service account | `vantagex-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the ML API | Live |
 | Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<git sha>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
-| ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft`, `/materials` | Live |
+| ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft` | Live |
 | Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
 | Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
 | Service account | `vantagex-collect@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend-data collector jobs; object admin on `gs://vantagex-ac215-data` limited to the `trends/` prefix (IAM condition), reads its three secrets | Live |
@@ -165,6 +178,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | env / secret `vantagex-demo-user-password` | `demo@vantagex.app` |
 | `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER`, `DB_ROLE` | env | `vantagex-ac-215:us-central1:vantagex-db`, `vantagex`, `vantagex-web@vantagex-ac-215.iam`, `vantagex_app` |
 | `BACKEND_URL` | env | `http://10.128.0.2:8080` (ML API on the VM; empty = demo retrieval and demo drafts) |
+| `TREND_API_URL` | env (`deploy/web.env.yaml`) | `https://vantagex-trend-api-977384219102.us-central1.run.app` (trend API on Cloud Run; empty = demo trend suggestions). Public API, no secret |
 
 Local development: copy `src/frontend/.env.example` to `src/frontend/.env.local` (git-ignored).
 
@@ -186,7 +200,9 @@ Set in `deploy/vm/compose.yaml`; `deploy/api.env.yaml` keeps the same values for
 |---|---|---|
 | `GET/POST /api/auth/*` | — | Better Auth: email sign-up/in, Google OAuth + callback `/api/auth/callback/google`, link Google, sessions |
 | `POST /api/retrieve` | session | `{query, k}` → similar peer posts + knn; proxies to `BACKEND_URL/retrieve` or demo data; stored in `retrieval_run` |
-| `POST /api/drafts` | session | `{idea, n, context_k, material_ids}` → candidate posts; proxies to `BACKEND_URL/draft` or demo drafts; stored in `draft_run` |
+| `POST /api/drafts` | session | `{idea, n, context_k, material_ids}` → candidate posts; loads the user's publishable sources from the database and proxies to `BACKEND_URL/draft` with their text, or returns demo drafts; stored in `draft_run` |
+| `GET /api/trends` | session | The trend model's top 3 names for the "Trending in AI" row on the Ideas page: calls `TREND_API_URL/trends?view=lasting`, skips generic names (macOS, NumPy …), cached 5 minutes per instance; 502 when the trend API is down (the row then hides) |
+| `GET/POST /api/materials`, `PATCH/DELETE /api/materials/:id` | session (writes: not the demo account) | Source library in table `material` (no ML API): add a `note`, a PDF `file` or a `url` (https link to a PDF; arXiv/OpenReview pages become their PDF). A PDF's text is extracted in the web app (`unpdf`); the file is not kept. 100,000 characters per source, 50 sources per user. Links are downloaded by the web app (public addresses only, 20 MB, 3 redirects, 30 s) |
 | `GET /api/health` | — | Liveness probe |
 
 Contracts: `src/frontend/src/lib/retrieval-contract.ts`, `src/frontend/src/lib/drafts-contract.ts` (the Python API must match).
@@ -213,12 +229,14 @@ gcloud run deploy vantagex-web --region us-central1 \
   --image us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$TAG \
   --service-account vantagex-web@vantagex-ac-215.iam.gserviceaccount.com \
   --env-vars-file deploy/web.env.yaml \
-  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest \
+  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest,GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest \
   --network default --subnet default --vpc-egress private-ranges-only \
   --allow-unauthenticated --port 3000 --memory 1Gi --cpu 1 --min-instances 0 --max-instances 3
 ```
-Once the Google OAuth secrets have a version, add
-`GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest` to `--set-secrets`.
+`--set-secrets` **replaces** the whole list, so always pass all four (leaving out the Google pair removes "Sign in with
+Google" from the live site; `--update-secrets` only adds). Database changes go first: from `src/frontend`,
+`npm run db:migrate` (needs a Google login that is a member of `vantagex_app`; the `material` table came with migration
+`0001`). Deploy the ML API before the web app, so the new web app's `sources` field is understood.
 Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` URL fails the auth origin check.
 
 ### ML VM (`vantagex-ml`)
@@ -230,7 +248,7 @@ Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` U
 | New API / ingest image | `gcloud compute instances add-metadata vantagex-ml --zone us-central1-a --metadata api-tag=$TAG,ingest-tag=$TAG` then `gcloud compute ssh vantagex-ml --zone us-central1-a --command "sudo google_metadata_script_runner startup"` |
 | Load a data snapshot | `deploy/vm/load-snapshot.sh <snapshot>` (copies `posts_flat.jsonl` from the DVC remote, runs ingest, restarts the API) |
 | Resize for ingest | Embedding is CPU-bound (torch uses one thread per physical core; e2-standard-2 has one). Before a full ingest: `gcloud compute instances stop vantagex-ml --zone us-central1-a && gcloud compute instances set-machine-type vantagex-ml --zone us-central1-a --machine-type n2-highcpu-16 && gcloud compute instances start vantagex-ml --zone us-central1-a`; afterwards the same with `e2-standard-2`. Services come back on boot. |
-| Retrieval example | `deploy/vm/retrieval-example.sh "<query>" [user_id] > docs/ms2/retrieval_example.md` |
+| Retrieval example | `deploy/vm/retrieval-example.sh "<query>" [source_text] > docs/ms2/retrieval_example.md` |
 | Call the API locally | `gcloud compute ssh vantagex-ml --zone us-central1-a -- -L 8080:localhost:8080`, then `BACKEND_URL=http://localhost:8080` in `src/frontend/.env.local` |
 | Logs | `gcloud compute ssh vantagex-ml --zone us-central1-a --command "sudo docker logs --tail 100 vantagex_api_1"` |
 | Data on disk | `/var/lib/vantagex/{chroma,hf_cache,data,outputs}` on the boot disk |
