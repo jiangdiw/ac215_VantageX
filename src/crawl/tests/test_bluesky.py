@@ -171,6 +171,21 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(rec.embed_type, "images")
         self.assertIsNone(rec.quoted_uri)
 
+    def test_parse_ts_accepts_nanosecond_fractions(self):
+        """parse_ts reads timestamps with 9 fractional digits, which Bluesky sometimes returns.
+
+        Input: '2026-10-29T12:00:00.123456789Z' (nanoseconds), '2026-10-29T12:00:00Z' (no fraction) and None.
+        Expected: the nanosecond value is cut to microseconds (.123456, UTC), the plain value parses to 12:00 UTC,
+        and None returns None.
+        Why: Python's fromisoformat accepts at most 6 fractional digits. Without the cut, one such post would raise an
+        error and stop the crawl. This is the second half of the bug fixed in b738023.
+        """
+        from datetime import timezone as tz
+        ns = bsky.parse_ts("2026-10-29T12:00:00.123456789Z")
+        self.assertEqual(ns, datetime(2026, 10, 29, 12, 0, 0, 123456, tzinfo=tz.utc))
+        self.assertEqual(bsky.parse_ts("2026-10-29T12:00:00Z"), datetime(2026, 10, 29, 12, tzinfo=tz.utc))
+        self.assertIsNone(bsky.parse_ts(None))
+
     def test_no_embed(self):
         """A post with no embed gets embed_type 'none'.
 
