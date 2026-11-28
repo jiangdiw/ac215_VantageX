@@ -36,7 +36,7 @@ make data-pull          # = dvc pull
 
 ## Crawl a new snapshot (crawl operator)
 
-1. Put the accounts in `data/accounts/<list>.txt`, one handle per line (`#` comments allowed). Commit the list. The current list is `data/accounts/bluesky_50.txt`.
+1. Put the accounts in `data/accounts/<list>.txt`, one handle per line (`#` comments allowed). Commit the list. The current list is `data/accounts/researchers_v4.txt` (60 accounts). `bluesky_50.txt` is the list used for `20261029-bluesky-api`.
 2. Optional cheap setup check (2 accounts, a few posts each):
    ```bash
    make crawl SNAPSHOT=<name>-smoke SINCE=2026-10-01 UNTIL=2026-10-12 ACCOUNTS=data/accounts/smoke.txt CAP=10

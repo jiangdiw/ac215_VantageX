@@ -53,7 +53,7 @@ clean:
 	docker compose down -v
 
 # --- Data: crawl -> DVC -> GCS (see docs/data_workflow.md) ---
-ACCOUNTS ?= data/accounts/bluesky_50.txt
+ACCOUNTS ?= data/accounts/researchers_v4.txt
 CAP ?= 200
 
 # Crawls Bluesky in the crawl container (public API, no login). Writes raw pages and post.v2 files
