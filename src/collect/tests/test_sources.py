@@ -176,6 +176,17 @@ class BlueskyTests(HttpTestCase):
                 "replyCount": 0, "quoteCount": 1, "author": {"handle": "someone.bsky.social", "displayName": "Someone"}}
 
     def test_parse_skips_replies_and_drops_author(self):
+        """Replies are skipped and counted, and the author's identity is not stored.
+
+        Input: two raw posts, post 1 (plain) and post 2 (a reply), both by 'someone.bsky.social'
+        with display name 'Someone'.
+
+        Checks: one item is kept, stats['replies_skipped'] is 1, the string 'someone' does not
+        appear anywhere in the kept item, and its URL is
+        https://bsky.app/profile/did:plc:abc/post/r1.
+
+        Why: replies are out of scope, and the collected data must not carry author identity.
+        """
         stats = {}
         items = bluesky.parse_posts([self.post(1), self.post(2, reply=True)], "obs", "LLM", stats)
         self.assertEqual(len(items), 1)
@@ -185,6 +196,18 @@ class BlueskyTests(HttpTestCase):
         self.assertEqual(items[0]["url"], "https://bsky.app/profile/did:plc:abc/post/r1")
 
     def test_follows_cursor(self):
+        """fetch_window follows the cursor until the server has no more pages.
+
+        Setup: the fake server returns posts 1 and 2 with cursor 'c2' on the first request, and post
+        3 with no cursor when asked for 'c2'.
+
+        Checks: three items are returned from two requests. The first request sends
+        since=2026-10-30T00:00:00Z and until=2026-10-31T00:00:00Z, and goes to the public Bluesky
+        host.
+
+        Why: if the cursor were ignored, a busy day would be silently cut short after the first
+        page.
+        """
         def handler(url, params, *_):
             if params.get("cursor") == "c2":
                 return ok({"posts": [self.post(3)]})
@@ -197,12 +220,33 @@ class BlueskyTests(HttpTestCase):
         self.assertTrue(fake.calls[0][0].startswith(bluesky.PUBLIC_HOST))
 
     def test_cap(self):
+        """The per-window cap stops paging and marks the window as capped.
+
+        Setup: the fake server always returns five posts plus a cursor, and BSKY_CAP_PER_WINDOW is
+        patched to 3.
+
+        Checks: exactly three items are kept and stats['capped'] is True.
+
+        Why: one busy day must not pull an unbounded number of posts. Marking the window as capped
+        records that the day was truncated.
+        """
         self.serve(lambda *a: ok({"posts": [self.post(i) for i in range(5)], "cursor": "more"}))
         with mock.patch.object(config, "BSKY_CAP_PER_WINDOW", 3):
             items, stats = bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
         self.assertEqual((len(items), stats["capped"]), (3, True))
 
     def test_halves_the_window_when_server_keeps_failing(self):
+        """A window that always fails with a server error is split in half.
+
+        Setup: the fake server returns HTTP 502 for the whole day, from 2026-10-30 00:00 to
+        2026-10-31 00:00, and returns one post for any smaller request.
+
+        Checks: stats['split_after_server_error'] is True, two items are kept, the last two requests
+        start at 00:00 and at 12:00, and no unavailable slices are recorded.
+
+        Why: Bluesky sometimes fails on large requests. Splitting recovers the data instead of
+        losing the whole day.
+        """
         def handler(url, params, *_):
             if params["since"] == "2026-10-30T00:00:00Z" and params["until"] == "2026-10-31T00:00:00Z":
                 return common.HttpError(502, url)  # the whole-day request always fails
@@ -215,6 +259,17 @@ class BlueskyTests(HttpTestCase):
         self.assertNotIn("unavailable_slices", stats)
 
     def test_broken_sliver_is_recorded_not_fatal(self):
+        """A slice that still fails after splitting is recorded, and the rest of the day is kept.
+
+        Setup: the fake server fails the whole day and the slice that starts at 12:00, and returns a
+        post for every other request.
+
+        Checks: unavailable_slices has exactly one entry, which starts with
+        '2026-10-30T12:00:00Z..', and at least one item is kept.
+
+        Why: one bad slice must not abort the whole source. The recorded range tells us exactly what
+        to retry.
+        """
         def handler(url, params, *_):
             hour = int(params["since"][11:13])
             whole_day = params["until"] == "2026-10-31T00:00:00Z" and hour == 0
@@ -228,17 +283,47 @@ class BlueskyTests(HttpTestCase):
         self.assertGreaterEqual(len(items), 1)  # the rest of the day is kept
 
     def test_client_errors_are_not_split(self):
+        """A 400 client error is raised directly and not retried by splitting.
+
+        Setup: the fake server returns 400 for every request.
+
+        Checks: fetch_window raises common.HttpError.
+
+        Why: a 400 means the request itself is wrong. Splitting it would repeat the same bad request
+        many times.
+        """
         self.serve(lambda url, *a: common.HttpError(400, url))
         with self.assertRaises(common.HttpError):
             bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
 
     def test_unauthenticated_403_aborts_with_hint(self):
+        """A 403 without login aborts the source with a message that says what to do.
+
+        Setup: the fake server returns 403 for every request.
+
+        Checks: AbortSource is raised, and its message contains 'BSKY_APP_PASSWORD'.
+
+        Why: Bluesky search needs a logged-in session. Without this hint the user would only see a
+        bare 403.
+        """
         self.serve(lambda url, *a: common.HttpError(403, url))
         with self.assertRaises(AbortSource) as ctx:
             bluesky.fetch_window("LLM", date(2026, 10, 30), date(2026, 10, 31))
         self.assertIn("BSKY_APP_PASSWORD", str(ctx.exception))
 
     def test_logs_in_and_refreshes_expired_token(self):
+        """The collector logs in with the app password and logs in again when the token expires.
+
+        Setup: BSKY_IDENTIFIER and BSKY_APP_PASSWORD are set. createSession issues token t1 first
+        and t2 second. Requests made with t1 return a 400 ExpiredToken error; requests made with t2
+        return a post.
+
+        Checks: one item is kept, the requests used 'Bearer t1' and then 'Bearer t2', and
+        createSession was called with the handle.
+
+        Why: a long collection run can outlive its token. Without a refresh, the run would fail
+        halfway through.
+        """
         os.environ.update(BSKY_IDENTIFIER="me.bsky.social", BSKY_APP_PASSWORD="app-pass")
         tokens = iter(["t1", "t2"])
         seen = []
@@ -255,6 +340,15 @@ class BlueskyTests(HttpTestCase):
         self.assertEqual((len(items), seen), (1, ["Bearer t1", "Bearer t2"]))
 
     def test_plan_is_query_times_day(self):
+        """The plan has one request per query per day.
+
+        Input: the date range 2026-10-30 to 2026-11-01, which is two days.
+
+        Checks: the number of planned requests equals 2 times the number of BSKY_QUERIES.
+
+        Why: the plan decides how many API calls a run makes. A wrong count would mean missing or
+        duplicated days.
+        """
         self.assertEqual(len(bluesky.plan("daily", date(2026, 10, 30), date(2026, 11, 1))), 2 * len(config.BSKY_QUERIES))
 
 

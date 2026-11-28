@@ -22,6 +22,16 @@ def mk(i, author="a", day=1, text=None, **kw):
 
 class CleanTests(unittest.TestCase):
     def test_drops_and_keeps(self):
+        """clean_posts keeps originals and quotes, drops the rest, and counts each reason.
+
+        Input: seven posts. Post 1 is an original, post 2 a retweet, post 3 a reply, post 4 Spanish,
+        post 5 whitespace only, post 6 a duplicate of post 1's text, and post 7 a quote.
+
+        Checks: only posts p1 and p7 are kept, and stats count one each for retweet, reply,
+        non_english, empty and duplicate.
+
+        Why: cleaning decides what enters the index. The counts show how much was removed and why.
+        """
         raw = [mk(1), mk(2, is_retweet=True), mk(3, is_reply=True), mk(4, lang="es"),
                mk(5, text="   "), mk(6, text="original post number 1"), mk(7, is_quote=True)]
         kept, stats = pipeline.clean_posts(raw)
@@ -33,6 +43,15 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(stats["duplicate"], 1)
 
     def test_rt_prefix_dropped(self):
+        """A text starting with 'RT @' is treated as a retweet, even without the retweet flag.
+
+        Input: one post whose text is 'RT @x: hello' and whose retweet flag is not set.
+
+        Checks: nothing is kept and stats['retweet'] is 1.
+
+        Why: some retweets arrive as plain text. Without this check they would be indexed as
+        original posts.
+        """
         kept, stats = pipeline.clean_posts([mk(1, text="RT @x: hello")])
         self.assertEqual(kept, [])
         self.assertEqual(stats["retweet"], 1)
@@ -40,6 +59,17 @@ class CleanTests(unittest.TestCase):
 
 class LabelTests(unittest.TestCase):
     def test_residual_label(self):
+        """The engagement label is the author's usual, subtracted from the post's own likes, on a log scale.
+
+        Input: four posts by one author with 10, 10, 10 and 100 likes.
+
+        Checks: post 1 has no label (no history), post 3 has no label (only two earlier posts), and
+        post 4 has the label log(1 + 100) minus log(1 + 10). The author's usual is the earlier
+        posts' log-likes, which are all log(1 + 10) here.
+
+        Why: this label is the training target and the 'x times usual' figure. Requiring three
+        earlier posts keeps the usual from being based on too little history.
+        """
         posts = [mk(i, day=i, likes=l) for i, l in [(1, 10), (2, 10), (3, 10), (4, 100)]]
         pipeline.add_engagement(posts)
         pipeline.add_labels(posts)
@@ -48,6 +78,17 @@ class LabelTests(unittest.TestCase):
         self.assertAlmostEqual(posts[3]["y"], math.log1p(100) - math.log1p(10))
 
     def test_window_excludes_old_posts(self):
+        """History uses only the 30 days before a post. Older posts do not count.
+
+        Input: three posts dated 2026-09-01 to 2026-09-03 with 1000 likes each, and a fourth dated
+        2026-10-20 with 10 likes, all by one author.
+
+        Checks: the fourth post has no label, because the earlier posts are more than 30 days before
+        it.
+
+        Why: an old average should not judge a new post. This keeps the label about recent
+        behaviour.
+        """
         posts = [mk(1, day=1, likes=1000), mk(2, day=2, likes=1000), mk(3, day=3, likes=1000)]
         posts.append(mk(4, author="a", day=30, likes=10))
         posts[-1]["created_at"] = "2026-10-20T12:00:00+00:00"  # >30 days after the others
@@ -58,9 +99,29 @@ class LabelTests(unittest.TestCase):
 
 class ChunkTests(unittest.TestCase):
     def test_short_post_is_one_chunk(self):
+        """A short post is returned as one chunk with the id '<post id>:0'.
+
+        Input: post p1 with the text 'original post number 1', which is well under the length limit.
+
+        Checks: chunk_post returns exactly one chunk, with id 'p1:0' and the full text.
+
+        Why: most posts are short. The '<post id>:<index>' format is how each chunk is identified in
+        the index.
+        """
         self.assertEqual(pipeline.chunk_post(mk(1)), [("p1:0", "original post number 1")])
 
     def test_long_post_is_split(self):
+        """A long post is split into chunks no longer than the limit, and no text is lost.
+
+        Input: 1000 copies of the word 'word', separated by spaces, split with a limit of 500
+        characters.
+
+        Checks: there is more than one chunk, every chunk is at most 500 characters, and joining the
+        chunks with spaces gives back the original text exactly.
+
+        Why: the embedder has a length limit, so long posts must be split. Nothing may be lost or
+        duplicated in the split.
+        """
         text = " ".join(["word"] * 1000)
         chunks = pipeline.chunk_post(mk(1, text=text), max_chars=500)
         self.assertGreater(len(chunks), 1)
@@ -70,6 +131,17 @@ class ChunkTests(unittest.TestCase):
 
 class EmbedderTests(unittest.TestCase):
     def test_hash_embedder(self):
+        """The offline hash embedder returns unit-length vectors and keeps similar texts close.
+
+        Input: three texts. Two are about LLM judge reliability, one about cats and dogs.
+
+        Checks: each vector has length 1. The two related texts have a higher dot product than the
+        related text and the unrelated one. A query embeds to the same vector as the same text
+        embedded as a document.
+
+        Why: the rest of the pipeline assumes unit vectors and the same embedding for queries and
+        documents. This checks the stand-in embedder used in tests behaves that way.
+        """
         e = HashEmbedder()
         a, b, c = e.embed_documents(["llm judge reliability", "llm judge reliability today", "cats and dogs"])
         norm = math.sqrt(sum(x * x for x in a))
@@ -79,25 +151,74 @@ class EmbedderTests(unittest.TestCase):
         self.assertEqual(a, e.embed_queries(["llm judge reliability"])[0])
 
     def test_collection_name(self):
+        """The Chroma collection name is built from the embedding model name.
+
+        Input: the model name 'Qwen/Qwen3-Embedding-0.6B'.
+
+        Checks: the collection name is 'peer_posts__qwen_qwen3_embedding_0_6b'.
+
+        Why: the name must be stable and valid for Chroma. If it changed, the app would search an
+        empty collection and return nothing.
+        """
         self.assertEqual(collection_name("Qwen/Qwen3-Embedding-0.6B"), "peer_posts__qwen_qwen3_embedding_0_6b")
 
 
 class KnnTests(unittest.TestCase):
     def test_weighted_mean(self):
+        """knn_feature averages neighbour labels, weighted by similarity, and skips unlabeled neighbours.
+
+        Input: three neighbours: (similarity 1.0, label 1.0), (similarity 0.5, label -1.0) and
+        (similarity 0.9, no label).
+
+        Checks: the count is 2, and the value is (1.0 x 1.0 + 0.5 x -1.0) divided by (1.0 + 0.5).
+
+        Why: this is the 'how similar posts did' number in the UI. It must give closer matches more
+        weight and ignore posts that have no label.
+        """
         feat, n = knn_feature([(1.0, 1.0), (0.5, -1.0), (0.9, None)])
         self.assertEqual(n, 2)
         self.assertAlmostEqual(feat, (1.0 * 1.0 + 0.5 * -1.0) / 1.5)
 
     def test_empty(self):
+        """With no neighbours, knn_feature returns no value instead of zero.
+
+        Input: an empty list of neighbours.
+
+        Checks: the result is (None, 0).
+
+        Why: with no similar posts the UI must show nothing. A zero would look like a neutral
+        result.
+        """
         self.assertEqual(knn_feature([]), (None, 0))
 
     def test_top_k_only(self):
+        """Only the k most similar neighbours are used.
+
+        Input: two neighbours, (similarity 0.9, label 1.0) and (similarity 0.1, label 5.0), with k =
+        1.
+
+        Checks: the value is 1.0 and the count is 1.
+
+        Why: a distant neighbour would pull the average away from the closest posts. Limiting to k
+        keeps the value about the best matches.
+        """
         feat, n = knn_feature([(0.9, 1.0), (0.1, 5.0)], k=1)
         self.assertEqual((feat, n), (1.0, 1))
 
 
 class SampleDataTests(unittest.TestCase):
     def test_sample_file_pipeline(self):
+        """The whole cleaning and labelling path runs on the committed sample file.
+
+        Input: data/sample/sample_posts.jsonl, a synthetic file of posts.
+
+        Checks: the sample has exactly one retweet, one reply, one non-English post and one
+        duplicate. More than 30 posts get a label. The metadata built for the last kept post has
+        only str, int, float or bool values.
+
+        Why: this is an end-to-end check on realistic data that needs no network and no real
+        snapshot. Chroma metadata must be simple types, so the last check guards that.
+        """
         path = os.path.join(ROOT, "data", "sample", "sample_posts.jsonl")
         raw = pipeline.load_jsonl(path)
         kept, stats = pipeline.clean_posts(raw)
