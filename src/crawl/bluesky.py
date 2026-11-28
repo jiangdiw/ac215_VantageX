@@ -6,6 +6,7 @@ replyCount, quoteCount and bookmarkCount. Replies and reposts are filtered out b
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -73,7 +74,9 @@ def parse_ts(value: str | None) -> datetime | None:
     """ISO-8601 timestamp from the API (trailing 'Z' allowed) -> aware datetime."""
     if not value:
         return None
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    # Bluesky sometimes returns nanosecond fractions (9 digits); fromisoformat accepts at most 6.
+    value = re.sub(r"(\.\d{6})\d+", r"\1", value.replace("Z", "+00:00"))
+    return datetime.fromisoformat(value)
 
 
 def is_repost(item: dict[str, Any]) -> bool:

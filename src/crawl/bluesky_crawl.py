@@ -111,10 +111,14 @@ def fetch_posts(handle: str, since: datetime, until: datetime, cap: int, pages_o
             created = bsky.parse_ts(item["post"]["record"].get("createdAt"))
             if created is None:
                 continue
+            # Reposts carry the original post's createdAt, which can be older than the window
+            # while the feed keeps going, so skip them before the date stop.
+            if bsky.is_repost(item) or bsky.is_reply(item):
+                continue
             if created < since:
                 stop = True
                 break
-            if bsky.is_repost(item) or bsky.is_reply(item) or created >= until:
+            if created >= until:
                 continue
             kept.append(item)
             if len(kept) >= cap:
