@@ -1,10 +1,12 @@
 #!/bin/bash
 # Load a DVC data snapshot into the VM's Chroma index: copies posts_flat.jsonl from the DVC remote in GCS
 # to the VM and runs the ingest container, then restarts the API so it reports the new data version.
-# Usage (repo root, after `make data-pull`):  deploy/vm/load-snapshot.sh 20261029-bluesky-api
+# Usage (repo root, after `make data-pull`):  deploy/vm/load-snapshot.sh 20261128-bluesky-api
+# Set RESET=1 to replace the index (drop the old vectors first) instead of adding to it.
 set -euo pipefail
 SNAPSHOT=${1:?usage: load-snapshot.sh <snapshot>}
 VM=${VM:-vantagex-ml}; ZONE=${ZONE:-us-central1-a}
+RESET=${RESET:-0}
 # Each snapshot has its own pointer: data/canonical-<snapshot>.dvc
 DIR_MD5=$(sed -n 's/^- md5: \(.*\)\.dir$/\1/p' "data/canonical-$SNAPSHOT.dvc")
 FILE_MD5=$(python3 - "$DIR_MD5" "$SNAPSHOT" <<'PY'
@@ -21,5 +23,5 @@ gcloud compute ssh "$VM" --zone "$ZONE" --command "set -e
   sudo gcloud storage cp '$SRC' /var/lib/vantagex/data/$SNAPSHOT/posts_flat.jsonl
   cd /var/lib/vantagex
   sudo SNAPSHOT=$SNAPSHOT docker-compose --env-file .env -f compose.yaml pull ingest
-  sudo SNAPSHOT=$SNAPSHOT docker-compose --env-file .env -f compose.yaml run --rm ingest
+  sudo RESET_COLLECTION=$RESET SNAPSHOT=$SNAPSHOT docker-compose --env-file .env -f compose.yaml run --rm ingest
   sudo docker-compose --env-file .env -f compose.yaml restart api"

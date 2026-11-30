@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tooltip } from "@/components/tooltip";
 import { Badge, Button, Card, Select, Skeleton, Spinner, Textarea, cx } from "@/components/ui";
 import type { DraftResponse } from "@/lib/drafts-contract";
+import { liveQuery } from "@/lib/live-query";
 import type { Material, MaterialList } from "@/lib/materials-contract";
 import type { RetrieveResponse, RetrievedPost } from "@/lib/retrieval-contract";
 import type { DraftRunDetail, DraftRunSummary } from "@/lib/runs";
@@ -20,6 +21,8 @@ import { TrendingRow } from "./trending-row";
 const N_DRAFTS = 3;
 
 type Busy = "search" | "draft" | "open" | null;
+/** Where similar posts come from: our researchers (scored) or a live Bluesky search (keyword, unscored). */
+type Source = "researchers" | "bluesky";
 type Drafts = { idea: string; res: DraftResponse; savedAt?: string };
 
 async function call<T>(url: string, body?: unknown): Promise<T> {
@@ -82,6 +85,9 @@ export function Studio({ initial }: { initial: StudioLink }) {
   const [query, setQuery] = useState(initial.idea ?? "");
   const [k, setK] = useState(5);
   const [data, setData] = useState<RetrieveResponse | null>(null);
+  const [dataSource, setDataSource] = useState<Source>("researchers");
+  /** The source of the search in flight, so only that button shows a spinner. */
+  const [searchSource, setSearchSource] = useState<Source | null>(null);
   const [drafts, setDrafts] = useState<Drafts | null>(null);
   const [materials, setMaterials] = useState<Material[] | null>(null);
   const [sources, setSources] = useState<string[]>(initial.source ? [initial.source] : []);
@@ -114,6 +120,7 @@ export function Studio({ initial }: { initial: StudioLink }) {
         setQuery(run.idea);
         setK(run.contextK);
         setData(similar);
+        setDataSource("researchers");
         setDrafts({
           idea: run.idea,
           savedAt: run.createdAt,
@@ -149,29 +156,34 @@ export function Studio({ initial }: { initial: StudioLink }) {
   }, [loadHistory, restoreRun, initial.run]);
 
   /** Similar posts (and the resonance estimate) for the current text. Drafts for other text are cleared. */
-  async function search(q: string = text, count: number = k) {
+  async function search(q: string = text, count: number = k, source: Source = "researchers") {
     setBusy("search");
+    setSearchSource(source);
     setError(null);
     try {
-      setData(await call<RetrieveResponse>("/api/retrieve", { query: q, k: count }));
+      const route = source === "bluesky" ? "/api/search/live" : "/api/retrieve";
+      const query = source === "bluesky" ? liveQuery(q) : q;
+      setData(await call<RetrieveResponse>(route, { query, k: count }));
+      setDataSource(source);
       if (drafts && drafts.idea !== q) setDrafts(null);
     } catch (err) {
       setError((err as Error).message);
     } finally {
+      setSearchSource(null);
       setBusy(null);
     }
   }
 
   /**
    * A trending name was clicked: start a post about it. The box gets a starter sentence (the user adds their own
-   * angle; drafts still state only facts from the idea and the user's sources), and the 3 closest posts load.
+   * angle; drafts still state only facts from the idea and the user's sources), and the 3 live Bluesky posts load.
    */
   function pickTrend(t: TrendSuggestion) {
     const starter = `Write a post about ${t.display}`;
     setQuery(starter);
     setK(3);
     input.current?.focus();
-    void search(starter, 3);
+    void search(starter, 3, "bluesky");
   }
 
   /** New candidate posts for the current text, plus its similar posts if they are not on screen yet. */
@@ -179,12 +191,14 @@ export function Studio({ initial }: { initial: StudioLink }) {
     setBusy("draft");
     setError(null);
     try {
+      // Drafts always use researcher posts as context, even when the live Bluesky results are on screen.
+      const peersOnScreen = dataSource === "researchers" && data?.query === text && data.k === k;
       const [res, similar] = await Promise.all([
         call<DraftResponse>("/api/drafts", { idea: text, n: N_DRAFTS, context_k: k, material_ids: sources }),
-        data?.query === text && data.k === k ? Promise.resolve(data) : call<RetrieveResponse>("/api/retrieve", { query: text, k }),
+        peersOnScreen ? Promise.resolve(data) : call<RetrieveResponse>("/api/retrieve", { query: text, k }),
       ]);
       setDrafts({ idea: text, res });
-      setData(similar);
+      if (dataSource === "researchers") setData(similar);
       loadHistory();
     } catch (err) {
       setError((err as Error).message);
@@ -203,7 +217,7 @@ export function Studio({ initial }: { initial: StudioLink }) {
   const steps = [
     { label: publishable ? `Sources · ${publishable}` : "Add sources", done: publishable > 0, href: "/library" },
     { label: "Idea", done: text.length >= 10 },
-    { label: "Similar posts", done: Boolean(data && data.query === text) },
+    { label: "Similar posts", done: Boolean(data && (data.query === text || data.query === liveQuery(text))) },
     { label: "Drafts", done: Boolean(drafts && drafts.idea === text) },
     { label: "Publish", done: false, soon: true },
   ];
@@ -256,9 +270,25 @@ export function Studio({ initial }: { initial: StudioLink }) {
                   </Select>
                 </div>
                 <div className="ml-auto flex items-center gap-2">
-                  <Button type="submit" variant="secondary" size="md" disabled={busy !== null || text.length < 3}>
-                    {busy === "search" ? <Spinner /> : <Search className="size-4" />}
-                    Find similar posts
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    disabled={busy !== null || text.length < 3}
+                    onClick={() => void search(text, k, "researchers")}
+                  >
+                    {busy === "search" && searchSource === "researchers" ? <Spinner /> : <Search className="size-4" />}
+                    Search among researchers
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    disabled={busy !== null || text.length < 3}
+                    onClick={() => void search(text, k, "bluesky")}
+                  >
+                    {busy === "search" && searchSource === "bluesky" ? <Spinner /> : <Search className="size-4" />}
+                    Search live on Bluesky
                   </Button>
                   <Button
                     type="button"
@@ -276,8 +306,11 @@ export function Studio({ initial }: { initial: StudioLink }) {
           </form>
           <dl className="-mt-2 grid gap-3 px-1 text-xs leading-relaxed text-subtle sm:grid-cols-2">
             <div>
-              <dt className="font-medium text-muted">Find similar posts</dt>
-              <dd>The closest posts from researchers in your niche and how each did. Nothing is written.</dd>
+              <dt className="font-medium text-muted">Search among researchers / Search live on Bluesky</dt>
+              <dd>
+                Researchers: the closest posts in your niche and how each did. Bluesky: recent posts on the topic, with
+                no score. Nothing is written.
+              </dd>
             </div>
             <div>
               <dt className="font-medium text-muted">Draft {N_DRAFTS} posts</dt>
@@ -326,13 +359,27 @@ export function Studio({ initial }: { initial: StudioLink }) {
           {data && (
             <section className={cx("space-y-3", busy !== null && "opacity-60")}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h2 className="text-[15px] font-medium">Similar posts from your niche</h2>
+                <h2 className="text-[15px] font-medium">
+                  {dataSource === "bluesky" ? "Live posts on Bluesky" : "Similar posts from your researchers"}
+                </h2>
                 <span className="min-w-0 truncate text-sm text-subtle">for {quote(data.query)}</span>
-                <div className="ml-auto">{data.mode === "demo" ? <Badge>Demo data</Badge> : <Badge tone="success">Live index</Badge>}</div>
+                <div className="ml-auto">
+                  {dataSource === "bluesky" ? (
+                    <Badge tone="success">Bluesky search</Badge>
+                  ) : data.mode === "demo" ? (
+                    <Badge>Demo data</Badge>
+                  ) : (
+                    <Badge tone="success">Live index</Badge>
+                  )}
+                </div>
               </div>
-              {data.results.length === 0 && <p className="px-1 text-sm text-muted">No similar posts found.</p>}
+              {data.results.length === 0 && (
+                <p className="px-1 text-sm text-muted">
+                  {dataSource === "bluesky" ? "No posts on Bluesky match this search." : "No similar posts found."}
+                </p>
+              )}
               {data.results.map((p, i) => (
-                <PostCard key={p.post_id} post={p} rank={i + 1} />
+                <PostCard key={p.post_id} post={p} rank={i + 1} variant={dataSource === "bluesky" ? "live" : "peer"} />
               ))}
             </section>
           )}
@@ -368,7 +415,7 @@ export function Studio({ initial }: { initial: StudioLink }) {
                 <p className="mt-2 truncate text-xs text-subtle">For {quote(data.query, 40)}</p>
               </>
             ) : (
-              <p className="mt-2 text-sm text-muted">Find similar posts to see how posts like your idea performed.</p>
+              <p className="mt-2 text-sm text-muted">Search among researchers to see how posts like your idea performed.</p>
             )}
             <p className="mt-4 border-t border-line pt-3 text-xs text-subtle">
               Ranker scores per draft arrive in MS3.

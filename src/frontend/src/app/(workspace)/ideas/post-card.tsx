@@ -127,7 +127,10 @@ function QuotedCard({ quoted }: { quoted: QuotedPost }) {
   );
 }
 
-export function PostCard({ post, rank }: { post: RetrievedPost; rank: number }) {
+/** "peer": a researcher post with a similarity score and an engagement baseline. "live": a Bluesky search hit, shown as the post itself. */
+export type PostVariant = "peer" | "live";
+
+export function PostCard({ post, rank, variant = "peer" }: { post: RetrievedPost; rank: number; variant?: PostVariant }) {
   return (
     <Card id={`post-${post.post_id}`} className="vx-rise scroll-mt-6 p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -139,13 +142,15 @@ export function PostCard({ post, rank }: { post: RetrievedPost; rank: number }) 
           <span className="text-subtle">{post.author_followers.toLocaleString()} followers</span>
         )}
         <span className="text-subtle">· {post.created_at.slice(0, 10)}</span>
-        <span className="ml-auto text-xs text-subtle tabular-nums">{(post.similarity * 100).toFixed(0)}% match</span>
+        {variant === "peer" && (
+          <span className="ml-auto text-xs text-subtle tabular-nums">{(post.similarity * 100).toFixed(0)}% match</span>
+        )}
       </div>
       <p className="mt-3 whitespace-pre-line text-[15px] leading-relaxed">{post.text}</p>
       <MediaGrid media={post.media} href={post.url} />
       {post.quoted && <QuotedCard quoted={post.quoted} />}
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3 text-[13px] text-muted">
-        <RelativeEngagement post={post} />
+        {variant === "peer" && <RelativeEngagement post={post} />}
         <span className="tabular-nums">{count(post.likes, "like")}</span>
         <span className="tabular-nums">{count(post.reposts, "repost")}</span>
         <span className="tabular-nums">{count(post.replies, "reply", "replies")}</span>

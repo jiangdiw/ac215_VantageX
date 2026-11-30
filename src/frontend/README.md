@@ -48,7 +48,7 @@ src/
 │   ├── (workspace)/            signed-in area, shared AppShell
 │   │   ├── overview/ library/ ideas/ published/ experiments/ account/
 │   ├── actions/                Server Actions: auth.ts (demo sign-in, sign out), account.ts (profile, set password)
-│   └── api/                    auth/[...all] (Better Auth), retrieve, drafts (POST), trends (GET), health (GET)
+│   └── api/                    auth/[...all] (Better Auth), retrieve, search/live, drafts (POST), trends (GET), health (GET)
 ├── components/                 ui.tsx (primitives), app-shell.tsx, nav-links.tsx
 ├── db/                         schema.ts (Drizzle), index.ts (Cloud SQL connector / DATABASE_URL)
 ├── lib/
@@ -86,6 +86,10 @@ sources whole, long ones share the rest; `sources_cut` names the shortened ones)
 
 `POST /api/retrieve` (signed-in) proxies to `POST {BACKEND_URL}/retrieve`, or answers from demo data.
 
+`POST /api/search/live` (signed-in) runs a keyword search on Bluesky (`app.bsky.feed.searchPosts`, sort `top`) with the
+server's Bluesky account (`BSKY_IDENTIFIER`, `BSKY_APP_PASSWORD`). Results have no similarity or baseline, and the route
+stores nothing. Without those variables it answers 503.
+
 ```jsonc
 // request
 { "query": "LLM-as-judge reliability", "k": 5 }
@@ -111,7 +115,7 @@ The route calls `{TREND_API_URL}/trends?view=lasting&limit=10` server-side (the 
 the first 3 names in the model's order after skipping generic names (`GENERIC_NAMES` in `src/lib/trends.ts`), and caches
 the answer for 5 minutes per instance. Without `TREND_API_URL` it returns 3 demo names; if the trend API is down the
 route answers 502 and the row is hidden. Clicking a name puts "Write a post about <name>" in the idea box, sets "Top 3
-posts" and runs "Find similar posts"; drafting still states only facts from the idea and the user's sources.
+posts" and runs "Search live on Bluesky" (the query is the name, see `src/lib/live-query.ts`); drafting still states only facts from the idea and the user's sources.
 Contracts: `src/lib/trends-contract.ts`. Tests: `src/lib/trends.test.ts`.
 
 Sources (Library) live in the web app's database, table `material` (no ML API involved). `POST /api/materials`

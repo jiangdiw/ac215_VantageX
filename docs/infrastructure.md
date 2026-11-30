@@ -94,7 +94,7 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | Artifact Registry | `us-central1-docker.pkg.dev/vantagex-ac-215/vantagex` | us-central1 | Container images `web`, `api`, `ingest`, `collect`, `trends`, `trend-api` (tag = git short sha), built with Cloud Build | Live |
 | Service account | `vantagex-web@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the web app | Live |
 | Service account | `vantagex-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the ML API | Live |
-| Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<git sha>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
+| Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<tag>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
 | ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft` | Live |
 | Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
 | Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
@@ -120,8 +120,8 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | `vantagex-google-client-secret` | Google OAuth client secret | `vantagex-web` |
 | `vantagex-anthropic-api-key` | Claude API key for drafting | `vantagex-api` (VM `.env`, read at boot) |
 | `vantagex-github-token` | GitHub fine-grained token (public repositories, read-only); has an expiry date | `vantagex-collect` |
-| `vantagex-bsky-identifier` | Bluesky handle used for search | `vantagex-collect` |
-| `vantagex-bsky-app-password` | Bluesky app password (revocable) | `vantagex-collect` |
+| `vantagex-bsky-identifier` | Bluesky handle used for search | `vantagex-collect`, `vantagex-web` (live search) |
+| `vantagex-bsky-app-password` | Bluesky app password (revocable) | `vantagex-collect`, `vantagex-web` (live search) |
 | `vantagex-wandb-api-key` | Weights & Biases API key (entity `xiaoruoqi01-harvard-university`, project `vantagex-trends`) | `vantagex-trends` (read by `trends/cloud.py` at train time) |
 
 Read a value (Owners only): `gcloud secrets versions access latest --secret=<name>`.
@@ -132,7 +132,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | Principal | Roles |
 |---|---|
 | 5 team members | Project Owner |
-| `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 4 secrets |
+| `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 6 secrets |
 | `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
 | `vantagex-trends` | `roles/storage.objectAdmin` on bucket `vantagex-ac215-pipelines`, `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
 | `vantagex-trend-api` | `roles/storage.objectViewer` on the bucket with condition `trends-serving-prefix` (objects under `trends/serving/` only) |
@@ -200,6 +200,7 @@ Set in `deploy/vm/compose.yaml`; `deploy/api.env.yaml` keeps the same values for
 |---|---|---|
 | `GET/POST /api/auth/*` | — | Better Auth: email sign-up/in, Google OAuth + callback `/api/auth/callback/google`, link Google, sessions |
 | `POST /api/retrieve` | session | `{query, k}` → similar peer posts + knn; proxies to `BACKEND_URL/retrieve` or demo data; stored in `retrieval_run` |
+| `POST /api/search/live` | session | `{query, k}` → live Bluesky posts from `app.bsky.feed.searchPosts` (sort `top`, no similarity or baseline); uses `BSKY_IDENTIFIER` / `BSKY_APP_PASSWORD`; not stored |
 | `POST /api/drafts` | session | `{idea, n, context_k, material_ids}` → candidate posts; loads the user's publishable sources from the database and proxies to `BACKEND_URL/draft` with their text, or returns demo drafts; stored in `draft_run` |
 | `GET /api/trends` | session | The trend model's top 3 names for the "Trending in AI" row on the Ideas page: calls `TREND_API_URL/trends?view=lasting`, skips generic names (macOS, NumPy …), cached 5 minutes per instance; 502 when the trend API is down (the row then hides) |
 | `GET/POST /api/materials`, `PATCH/DELETE /api/materials/:id` | session (writes: not the demo account) | Source library in table `material` (no ML API): add a `note`, a PDF `file` or a `url` (https link to a PDF; arXiv/OpenReview pages become their PDF). A PDF's text is extracted in the web app (`unpdf`); the file is not kept. 100,000 characters per source, 50 sources per user. Links are downloaded by the web app (public addresses only, 20 MB, 3 redirects, 30 s) |
@@ -229,11 +230,11 @@ gcloud run deploy vantagex-web --region us-central1 \
   --image us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$TAG \
   --service-account vantagex-web@vantagex-ac-215.iam.gserviceaccount.com \
   --env-vars-file deploy/web.env.yaml \
-  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest,GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest \
+  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest,GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest,BSKY_IDENTIFIER=vantagex-bsky-identifier:latest,BSKY_APP_PASSWORD=vantagex-bsky-app-password:latest \
   --network default --subnet default --vpc-egress private-ranges-only \
   --allow-unauthenticated --port 3000 --memory 1Gi --cpu 1 --min-instances 0 --max-instances 3
 ```
-`--set-secrets` **replaces** the whole list, so always pass all four (leaving out the Google pair removes "Sign in with
+`--set-secrets` **replaces** the whole list, so always pass all six (leaving out the Google pair removes "Sign in with
 Google" from the live site; `--update-secrets` only adds). Database changes go first: from `src/frontend`,
 `npm run db:migrate` (needs a Google login that is a member of `vantagex_app`; the `material` table came with migration
 `0001`). Deploy the ML API before the web app, so the new web app's `sources` field is understood.

@@ -58,6 +58,13 @@ def main():
     embedder = get_embedder(model)
     client = connect(host, port)
     name = collection_name(model)
+    if os.environ.get("RESET_COLLECTION") == "1":
+        # Replacing a snapshot: drop the old vectors so posts from earlier accounts do not stay in the index.
+        try:
+            client.delete_collection(name)
+            print(f"[ingest] RESET_COLLECTION=1: dropped collection '{name}'", flush=True)
+        except Exception as exc:  # collection did not exist yet
+            print(f"[ingest] RESET_COLLECTION=1: nothing to drop ({exc})", flush=True)
     collection = client.get_or_create_collection(name, metadata={"hnsw:space": "cosine"})
     for start in range(0, len(ids), batch_size):
         end = start + batch_size

@@ -44,6 +44,7 @@ services:
       - DATA_PATH=/data/${SNAPSHOT}/posts_flat.jsonl
       - DATA_VERSION=${SNAPSHOT}
       - OUTPUT_DIR=/outputs/${SNAPSHOT}
+      - RESET_COLLECTION=${RESET_COLLECTION:-0}
     volumes:
       - /var/lib/vantagex/data:/data:ro
       - /var/lib/vantagex/outputs:/outputs
