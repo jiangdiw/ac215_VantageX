@@ -39,8 +39,6 @@ jobs:
       coverage-source: src/ingest,src/retrieve
       # The repo root has no pyproject.toml; the tests need only the standard library.
       uv-args: --no-project
-      # Report-only for now: coverage is ~39 % (MS2 code). Raise to 50 once the testing task adds tests.
-      fail-under: 0
       docker-images: >-
         [{"name": "ingest", "context": "src/ingest", "file": "src/ingest/Dockerfile"},
          {"name": "retrieve", "context": "src/retrieve", "file": "src/retrieve/Dockerfile"}]
