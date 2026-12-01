@@ -1,5 +1,7 @@
 """System tests: the trend API as a real server process, driven over HTTP like the web app drives it.
 
+All tests in this file are System tests.
+
 test_api.py calls the app in-process with a store object built by the test. Here the API is started with uvicorn and
 configured only through environment variables (TRENDS_JSON, TRENDS_REFRESH_SECONDS), the way the container runs on
 Cloud Run. The scores file is a synthetic trends.json in the format `python -m trends score` writes.
@@ -99,8 +101,9 @@ def server(tmp_path):
 
 
 def test_researcher_browses_the_list_and_opens_one_name(server):
-    """Over real HTTP: /health is ok, /trends lists each name once (best entry first), and /trends/{name} finds a name
-    typed loosely ("Sparse_RL") and returns its weekly series; an unknown name is a 404.
+    """System test: A researcher lists this week's trends and opens one name over HTTP against a real uvicorn process.
+    /health is ok, /trends lists each name once (best entry first), /trends/{name} finds a loosely typed name ("Sparse_RL") with its weekly
+    series, and an unknown name is a 404.
 
     Why: this is the trend list on the Ideas page and the click-through to one name. It checks the deployed
     configuration path (env vars -> store -> file) that the in-process tests bypass.
@@ -125,7 +128,7 @@ def test_researcher_browses_the_list_and_opens_one_name(server):
 
 
 def test_new_weekly_file_is_served_without_restart(server):
-    """After the weekly job replaces trends.json, the running API serves the new week (as_of_week, data_version).
+    """System test: After the weekly job replaces trends.json, the running API serves the new week without a restart.
 
     Why: the trend API runs continuously and is never redeployed for new data; if it cached the first file forever,
     the Ideas page would show stale trends after every weekly run.
@@ -141,7 +144,7 @@ def test_new_weekly_file_is_served_without_restart(server):
 
 
 def test_broken_file_keeps_last_good_scores_and_reports_the_error(server):
-    """If a corrupt trends.json is published, /trends keeps serving the last good week and /health says the reload failed.
+    """System test: After a corrupt trends.json is published, /trends keeps the last good week and /health reports the failed reload.
 
     Why: a bad upload must not blank the trend list for every user; the error is surfaced in /health for operators
     instead (graceful degradation).

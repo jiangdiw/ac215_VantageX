@@ -1,3 +1,5 @@
+"""Tests for load, features and labels: unit tests of single functions, and integration tests that run the real
+load, features and build steps together on synthetic data."""
 import json
 import random
 
@@ -20,8 +22,9 @@ def version(tmp_path):
 
 
 def test_week_grid_uses_complete_weeks_before_cutoff():
-    """load.week_grid with a Wednesday cutoff (2026-11-04) returns the 3 complete Monday weeks before it, not the partial cutoff week.
+    """Unit test: load.week_grid returns only the complete Monday weeks before a mid-week cutoff, not the partial cutoff week.
 
+    Input: a Wednesday cutoff, 2026-11-04. Checks: the grid is the 3 complete Monday weeks before it.
     Why: a partial week would look like a sudden drop in counts and distort burst scores and labels.
     """
     from datetime import date
@@ -30,8 +33,10 @@ def test_week_grid_uses_complete_weeks_before_cutoff():
 
 
 def test_lasting_and_fading_names_get_opposite_labels(version, tmp_path):
-    """On the synthetic story, build.run labels SparseRL (keeps going, also on GitHub) y=1 and WMT26 (fades) y=0, and writes the data card.
+    """Integration test: on the synthetic story, build.run labels the lasting name SparseRL y=1 and the fading name WMT26 y=0.
 
+    SparseRL keeps going and also shows up on GitHub; WMT26 fades. Also checks that the data card is written.
+    The real load, features and label code run together.
     Why: end-to-end check that the 'lasting' label and the cross-platform feature n_sources_cross behave as designed.
     """
     build.run(str(version), str(tmp_path / "out"), PARAMS, log=lambda *_: None)
@@ -48,8 +53,9 @@ def test_lasting_and_fading_names_get_opposite_labels(version, tmp_path):
 
 
 def test_features_never_read_the_future(version):
-    """Randomizing all weeks >= t leaves the burst score z and every feature of a candidate judged at week t unchanged.
+    """Integration test: randomizing all weeks >= t leaves the burst score z and every feature of a candidate judged at week t unchanged.
 
+    Setup: the real load, count, candidates, burst and features_at steps run together on the synthetic story.
     Why: guards against look-ahead leakage, which would make the evaluation AUC look better than it really is.
     """
     corpus = load_mod.load(str(version), PARAMS)
@@ -72,7 +78,7 @@ def test_features_never_read_the_future(version):
 
 
 def test_recent_candidates_are_unlabeled(version, tmp_path):
-    """After build.run, candidates in the last future_weeks weeks have labelable=False and a missing y.
+    """Integration test: after build.run, candidates in the last future_weeks weeks have labelable=False and a missing y.
 
     Why: their label window lies after the cutoff, so any label would be invented; these are exactly the rows that get scored.
     """
@@ -83,8 +89,9 @@ def test_recent_candidates_are_unlabeled(version, tmp_path):
 
 
 def test_null_test_keeps_documents_but_moves_weeks(version):
-    """With null_seed set, load shuffles which week each document sits in but keeps weekly totals and document counts per source.
+    """Unit test: with null_seed set, load shuffles which week each document sits in but keeps weekly totals and document counts.
 
+    Totals and counts are compared per source.
     Why: the null test must destroy only the timing signal, so the gate compares the model with a fair chance baseline.
     """
     real = load_mod.load(str(version), PARAMS)
@@ -97,8 +104,9 @@ def test_null_test_keeps_documents_but_moves_weeks(version):
 
 
 def test_uncleaned_version_applies_collector_rules(tmp_path):
-    """Loading a version marked not cleaned applies clean.v1 in load: the Spanish Bluesky post is dropped as non_english, the English one kept.
+    """Integration test: loading a version marked not cleaned makes load apply the clean.v1 collector rules.
 
+    Checks: the Spanish Bluesky post is dropped as non_english and the English one is kept.
     Why: raw snapshots must get the same filtering as pre-cleaned ones, or features would depend on which version was loaded.
     """
     rows = [item("bluesky", 1, 3, text="Trying the new GPT-5 model for coding, the results are great"),
@@ -112,7 +120,7 @@ def test_uncleaned_version_applies_collector_rules(tmp_path):
 
 
 def test_items_outside_the_window_are_dropped(tmp_path):
-    """load drops an item dated 1970 (outside the week grid) and counts it in stats['bluesky']['outside_window'].
+    """Unit test: load drops an item dated 1970 (outside the week grid) and counts it in stats['bluesky']['outside_window'].
 
     Why: bad or out-of-range timestamps must not be put into a week, where they could create fake bursts.
     """
@@ -123,8 +131,9 @@ def test_items_outside_the_window_are_dropped(tmp_path):
 
 
 def test_label_uses_shares_so_a_growing_source_does_not_make_names_last(tmp_path):
-    """FlatNet keeps 6 docs a week after its burst while arXiv grows 4x, so its share falls and build.run labels it y=0.
+    """Integration test: build.run labels FlatNet y=0 because its share falls while arXiv grows 4x, although it keeps 6 docs a week.
 
+    FlatNet keeps those 6 docs a week after its burst.
     Why: the label must use shares, not raw counts, or a growing source would make every name look lasting.
     """
     rows, n = [], 0

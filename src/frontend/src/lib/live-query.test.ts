@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { liveQuery } from "./live-query";
 
+// liveQuery(): turns a drafting request into a Bluesky search query. Unit tests.
 describe("liveQuery", () => {
   /**
-   * Checks that the instruction is removed and the topic is kept: "Write a post about Qwen3-ASR" becomes
-   * "Qwen3-ASR", "Draft posts on Mamba-3." becomes "Mamba-3" (the trailing full stop is dropped), and a lowercase
-   * "write about speech models" becomes "speech models".
+   * Unit test: liveQuery removes the instruction words and keeps the topic.
+   * "Write a post about Qwen3-ASR" becomes "Qwen3-ASR", "Draft posts on Mamba-3." becomes "Mamba-3" (the
+   * trailing full stop is dropped), and a lowercase "write about speech models" becomes "speech models".
    * Why: Bluesky search should look for the topic, not for the instruction words.
    */
   it("drops the instruction and keeps the topic", () => {
@@ -16,8 +17,8 @@ describe("liveQuery", () => {
   });
 
   /**
-   * Checks that text without an instruction is only trimmed: "  Qwen3-ASR  " becomes "Qwen3-ASR", and a plain
-   * phrase such as "speech recognition benchmarks" is unchanged.
+   * Unit test: liveQuery only trims text that has no instruction.
+   * "  Qwen3-ASR  " becomes "Qwen3-ASR", and a plain phrase such as "speech recognition benchmarks" is unchanged.
    * Why: a topic typed by the user must not be altered beyond removing stray spaces.
    */
   it("leaves other text alone", () => {
@@ -26,7 +27,7 @@ describe("liveQuery", () => {
   });
 
   /**
-   * Checks that when nothing is left after removing the instruction, the original text is returned.
+   * Unit test: liveQuery returns the original text when nothing is left after removing the instruction.
    * Input: "Write a post about" with no topic after it.
    * Why: an empty search query would return nothing, so the full text is used as the fallback.
    */

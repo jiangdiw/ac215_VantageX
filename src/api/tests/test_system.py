@@ -122,7 +122,7 @@ def seed_index(chroma_port: int) -> None:
 
 @unittest.skipUnless(CHROMA_BIN, "the `chroma` server CLI (from the chromadb package) is not installed")
 class TestMlApiSystem(unittest.TestCase):
-    """End-to-end runs of the ML API process against a real Chroma server process."""
+    """System tests: end-to-end runs of the ML API process against a real Chroma server process."""
 
     @classmethod
     def setUpClass(cls):
@@ -140,7 +140,7 @@ class TestMlApiSystem(unittest.TestCase):
         cls.addClassCleanup(stop, cls.api)
 
     def test_1_index_not_built_yet_returns_503_then_recovers_after_ingest(self):
-        """Before the ingest job has written the collection, /retrieve answers 503 (not a crash); after ingest it answers 200.
+        """System test: /retrieve answers 503 before the index is written and 200 after ingest, without restarting the API.
 
         Why: on a fresh deployment the API can start before the index exists. The web app shows "similar posts are
         unavailable" on a 503, and the API must pick up the collection once it exists, without a restart.
@@ -154,8 +154,9 @@ class TestMlApiSystem(unittest.TestCase):
         self.assertEqual(status, 200)
 
     def test_2_researcher_flow_health_similar_posts_then_draft_with_sources(self):
-        """Full user flow over HTTP: /health reports the index, /retrieve finds the closest posts, /draft returns drafts
-        that cite the author's source and the peer posts used as evidence.
+        """System test: The researcher flow health -> similar posts -> draft with sources works over HTTP against real processes.
+        /health reports the index, /retrieve finds the closest posts, and /draft returns drafts that cite the author's source and the peer
+        posts used as evidence.
 
         Why: this is the path behind the "Find similar posts" and "Draft" buttons; every component (uvicorn, FastAPI,
         Chroma over the network, embedder, drafter, response schemas) has to work together for it to succeed.
@@ -183,8 +184,8 @@ class TestMlApiSystem(unittest.TestCase):
         self.assertEqual(drafted["data_version"], "system-test-v1")
 
     def test_3_claude_unreachable_returns_502_with_a_readable_message(self):
-        """With a Claude key set but the Claude API unreachable, /draft answers 502 "Could not reach the Claude API"
-        while /health and /retrieve keep working.
+        """System test: With the Claude API unreachable, /draft answers 502 while /health and /retrieve keep working.
+        A test key is set and ANTHROPIC_BASE_URL points at a closed port; the 502 detail is "Could not reach the Claude API".
 
         Why: the LLM is an external dependency. The web app turns a 502 into "drafting is unavailable, try again";
         a crash or a hang here would take down similar-post search too.

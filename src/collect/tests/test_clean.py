@@ -13,9 +13,10 @@ def post(item_id, text, query="llm", langs=None, source="bluesky", observed="202
 
 
 class LanguageTests(unittest.TestCase):
-    """Language detection used by the freeze-time cleaning (clean.detect_language / clean.language_of)."""
+    """Unit tests of the language detection used by the freeze-time cleaning (clean.detect_language / clean.language_of)."""
     def test_detects_samples(self):
-        """detect_language labels sample posts in en, es, pt, ja, zh, ko and de correctly and a bare URL as "unknown".
+        """Unit test: detect_language labels sample posts in seven languages correctly and a bare URL as "unknown".
+        The sample languages are en, es, pt, ja, zh, ko and de.
         Why: the frozen data keeps only English Bluesky/GitHub rows, so a wrong label silently drops or keeps posts.
         """
         cases = {
@@ -32,7 +33,8 @@ class LanguageTests(unittest.TestCase):
             self.assertEqual(clean.detect_language(text), expected, text)
 
     def test_declared_language_is_the_fallback(self):
-        """When the text is too short to detect ("ok"), language_of uses the author's declared langs ("pt-BR" -> "pt"), else "unknown".
+        """Unit test: language_of falls back to the author's declared langs when the text is too short to detect.
+        For "ok" it maps langs "pt-BR" to "pt", and returns "unknown" when no langs are declared.
         Why: short posts would otherwise all be "unknown"; the declared Bluesky language is the best remaining evidence.
         """
         self.assertEqual(clean.language_of(post("1", "ok", langs=["en"])), "en")
@@ -41,9 +43,10 @@ class LanguageTests(unittest.TestCase):
 
 
 class RelevanceTests(unittest.TestCase):
-    """Off-topic filter clean.is_on_topic for posts found through ambiguous search terms (Llama, Gemini, GPT, ...)."""
+    """Unit tests of the off-topic filter clean.is_on_topic for posts found through ambiguous search terms (Llama, Gemini, GPT, ...)."""
     def test_ambiguous_terms_need_context(self):
-        """A post found only by an ambiguous term is kept only with an AI context word (zoo llama / horoscope / GPT enzyme are dropped).
+        """Unit test: is_on_topic keeps a post found only by an ambiguous term only if it has an AI context word.
+        The zoo llama, Gemini horoscope and GPT enzyme posts are dropped.
         Why: guards against polluting trend counts with posts about animals, star signs or liver tests.
         """
         off = [("Llama", "The llama at the zoo was eating hay all afternoon"),
@@ -58,13 +61,13 @@ class RelevanceTests(unittest.TestCase):
             self.assertTrue(clean.is_on_topic(post("x", text, query=query)), text)
 
     def test_unambiguous_terms_are_always_on_topic(self):
-        """A post found by a term not listed in config.AMBIGUOUS_TERMS (here "llm") is on topic whatever its text says.
+        """Unit test: is_on_topic keeps a post found by a term not in config.AMBIGUOUS_TERMS ("llm") whatever its text says.
         Why: the context-word check must only apply to ambiguous terms, not throw away clear matches.
         """
         self.assertTrue(clean.is_on_topic(post("x", "anything at all", query="llm")))
 
     def test_row_found_by_several_queries_stays_if_any_is_clear(self):
-        """A row whose merged `queries` include an unambiguous term ("llm") stays even if its text fails the "Llama" check.
+        """Unit test: is_on_topic keeps a row whose merged `queries` include "llm" even if its text fails the "Llama" check.
         Why: after the freeze merges observations a row can have several queries; one clear match is enough to keep it.
         """
         row = post("x", "the llama was eating", query="Llama")
@@ -73,7 +76,7 @@ class RelevanceTests(unittest.TestCase):
 
 
 class FilteredFreezeTests(unittest.TestCase):
-    """freeze.freeze with cleaning on/off: which rows reach the frozen version and what the manifest records."""
+    """Integration tests of freeze.freeze with cleaning on/off (real clean + LocalStore): which rows are frozen and what the manifest records."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -95,7 +98,8 @@ class FilteredFreezeTests(unittest.TestCase):
         return {r["item_id"]: r for r in self.store.iter_jsonl_gz(f"frozen/{snap}/{name}.jsonl.gz")}
 
     def test_filtered_version_drops_rows_and_their_history(self):
-        """With cleaning, Spanish and off-topic Bluesky rows and their history are dropped, counts go in `excluded`, HN is not filtered.
+        """Integration test: a cleaned freeze drops non-English and off-topic Bluesky rows and their history, but not Hacker News rows.
+        The dropped counts are recorded in the manifest's `excluded` field.
         Why: protects the English-only/on-topic rule, the audit counts in the manifest, and that only listed sources are language-filtered.
         """
         manifest = freeze.freeze(self.store, cutoff=date(2026, 11, 1), sources=["bluesky", "hackernews"])
@@ -111,7 +115,8 @@ class FilteredFreezeTests(unittest.TestCase):
         self.assertNotIn("lang", self.rows("20261101", "hackernews")["1"])
 
     def test_no_clean_keeps_everything(self):
-        """With apply_clean=False every row is kept, the manifest says cleaning {"applied": False} and there is no `excluded` field.
+        """Integration test: a freeze with apply_clean=False keeps every row and records that cleaning was not applied.
+        The manifest says cleaning {"applied": False} and has no `excluded` field.
         Why: the --no-clean option must reproduce the unfiltered version (like 20261102) exactly.
         """
         manifest = freeze.freeze(self.store, cutoff=date(2026, 11, 1), sources=["bluesky"], apply_clean=False)
@@ -120,7 +125,7 @@ class FilteredFreezeTests(unittest.TestCase):
         self.assertNotIn("excluded", manifest["sources"]["bluesky"])
 
     def test_version_name_follows_the_cutoff_not_the_filter(self):
-        """A cleaned freeze at cutoff 2026-11-08 is named "20261108" and chains to the unfiltered "20261101" as its parent.
+        """Integration test: a cleaned freeze at cutoff 2026-11-08 is named "20261108" and chains to the unfiltered "20261101".
         Why: version names must depend only on the cutoff date so the snapshot chain stays predictable.
         """
         freeze.freeze(self.store, cutoff=date(2026, 11, 1), sources=["bluesky"], apply_clean=False)
@@ -128,7 +133,7 @@ class FilteredFreezeTests(unittest.TestCase):
         self.assertEqual((second["snapshot"], second["parent"]), ("20261108", "20261101"))
 
     def test_raw_files_are_untouched(self):
-        """Freezing with cleaning leaves the raw/ file list and the raw Bluesky file's 4 rows unchanged.
+        """Integration test: freezing with cleaning leaves the raw/ file list and the raw Bluesky file's 4 rows unchanged.
         Why: cleaning is applied only to the frozen copy; raw data must stay complete so it can be re-cleaned later.
         """
         before = sorted(self.store.list("raw/"))

@@ -12,7 +12,8 @@ Guidance for coding agents (and humans) working in this repo. Project overview: 
 
 ## Commands
 ```bash
-make test                 # ingest / retrieve unit tests (plain python3)
+make test                 # every Python component's tests
+make test-ingest-retrieve # ingest / retrieve container tests (plain python3)
 make test-crawl           # crawl schema, adapter and CLI tests (uv)
 make test-api             # ML API tests (uv)
 make crawl SNAPSHOT=<YYYYMMDD-purpose> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD [ACCOUNTS=data/accounts/<list>.txt] [CAP=200]

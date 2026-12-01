@@ -1,9 +1,11 @@
+"""Unit tests for trends.names: name extraction and canonical keys."""
 from trends import names
 
 
 def test_variants_merge_to_one_key():
-    """names.canonical maps spelling variants (Llama-3, LLaMA-3-70B, ...-GGUF, Qwen/Qwen2.5-7B-Instruct, o1-preview) to one key each.
+    """Unit test: names.canonical maps the spelling variants of each model to one key.
 
+    Input: variants such as Llama-3, LLaMA-3-70B, ...-GGUF, Qwen/Qwen2.5-7B-Instruct and o1-preview.
     Why: counts for one model split across spellings would hide its burst.
     """
     for spelling in ["Llama-3", "llama3", "Llama-3-8B-Instruct", "LLaMA-3-70B", "Llama-3-8B-Instruct-GGUF"]:
@@ -15,8 +17,9 @@ def test_variants_merge_to_one_key():
 
 
 def test_extract_names_not_vocabulary():
-    """names.extract finds DeepSeek-R1, GRPO and GPT-4o in a sentence but not common words like LLM or AI, keeping the display spelling.
+    """Unit test: names.extract finds DeepSeek-R1, GRPO and GPT-4o in a sentence but not common words like LLM or AI.
 
+    Checks: also that the display spelling is kept.
     Why: everyday ML vocabulary would flood the candidate list with names that are not trends.
     """
     found = names.extract("We compare DeepSeek-R1 and GRPO with an LLM-based judge on GPT-4o; AI is everywhere.")
@@ -25,7 +28,7 @@ def test_extract_names_not_vocabulary():
 
 
 def test_units_dates_and_links_are_not_names():
-    """names.extract ignores units (4k, 3x), versions (v2), quarters (Q3), URLs, handles and arXiv ids, but keeps H100.
+    """Unit test: names.extract ignores units (4k, 3x), versions (v2), quarters (Q3), URLs, handles and arXiv ids, but keeps H100.
 
     Why: these tokens look like names and would otherwise become false candidates.
     """
@@ -37,7 +40,7 @@ def test_units_dates_and_links_are_not_names():
 
 
 def test_title_case_compounds_and_batches_are_not_names():
-    """names.extract skips title-case hyphenated words, YC batches (W26), U.S and 5-fold CV, returning only llm-as-judge.
+    """Unit test: names.extract skips title-case hyphenated words, YC batches (W26), U.S and 5-fold CV, returning only llm-as-judge.
 
     Why: headline-style titles would otherwise turn ordinary words into fake names.
     """
@@ -47,7 +50,7 @@ def test_title_case_compounds_and_batches_are_not_names():
 
 
 def test_versions_and_tiers_merge():
-    """names.canonical treats gpt-5-6 and GPT-5.6 as gpt5.6 and drops tier suffixes (Pro, Flash, mini).
+    """Unit test: names.canonical treats gpt-5-6 and GPT-5.6 as gpt5.6 and drops tier suffixes (Pro, Flash, mini).
 
     Why: tiers of one release are the same trend and must be counted together.
     """
@@ -58,8 +61,9 @@ def test_versions_and_tiers_merge():
 
 
 def test_model_family_from_id():
-    """names.extract_id(whole=True) finds the family qwen3.8 in a Hugging Face model id and nothing in user/First_agent_template.
+    """Unit test: names.extract_id(whole=True) finds the family qwen3.8 in a Hugging Face model id but nothing in a template repo.
 
+    Input: a Qwen model id and the template repo user/First_agent_template.
     Why: model ids carry the model family, while template repos must not become candidates.
     """
     found = names.extract_id("someone/Qwen3.8-27B-TURBO-Uncensored", whole=True)
@@ -68,7 +72,7 @@ def test_model_family_from_id():
 
 
 def test_model_ids():
-    """names.extract_id finds smollm and qwen3 in Hugging Face ids and returns nothing for a plain GitHub repo without whole=True.
+    """Unit test: without whole=True, names.extract_id finds smollm and qwen3 in Hugging Face ids and nothing in a plain GitHub repo.
 
     Why: GitHub repos should only contribute name-like parts, not one candidate per repo.
     """

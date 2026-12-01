@@ -1,3 +1,10 @@
+"""Tests for the pure functions of src/ingest and src/retrieve: cleaning, labels, chunks, embedder and knn(x).
+
+Contains Unit tests (one function at a time) and one Integration test (the cleaning and labelling path on the
+committed sample file).
+
+Run from the repo root:  python3 -m unittest tests.test_pipeline -v
+"""
 import math
 import os
 import sys
@@ -21,8 +28,10 @@ def mk(i, author="a", day=1, text=None, **kw):
 
 
 class CleanTests(unittest.TestCase):
+    """Unit tests for pipeline.clean_posts."""
+
     def test_drops_and_keeps(self):
-        """clean_posts keeps originals and quotes, drops the rest, and counts each reason.
+        """Unit test: clean_posts keeps originals and quotes, drops the rest, and counts each drop reason.
 
         Input: seven posts. Post 1 is an original, post 2 a retweet, post 3 a reply, post 4 Spanish,
         post 5 whitespace only, post 6 a duplicate of post 1's text, and post 7 a quote.
@@ -43,7 +52,7 @@ class CleanTests(unittest.TestCase):
         self.assertEqual(stats["duplicate"], 1)
 
     def test_rt_prefix_dropped(self):
-        """A text starting with 'RT @' is treated as a retweet, even without the retweet flag.
+        """Unit test: clean_posts treats a text starting with 'RT @' as a retweet even without the retweet flag.
 
         Input: one post whose text is 'RT @x: hello' and whose retweet flag is not set.
 
@@ -58,8 +67,10 @@ class CleanTests(unittest.TestCase):
 
 
 class LabelTests(unittest.TestCase):
+    """Unit tests for the engagement label (add_engagement + add_labels)."""
+
     def test_residual_label(self):
-        """The engagement label is the author's usual, subtracted from the post's own likes, on a log scale.
+        """Unit test: add_labels sets the label to the post's log-likes minus the author's usual log-likes.
 
         Input: four posts by one author with 10, 10, 10 and 100 likes.
 
@@ -78,7 +89,7 @@ class LabelTests(unittest.TestCase):
         self.assertAlmostEqual(posts[3]["y"], math.log1p(100) - math.log1p(10))
 
     def test_window_excludes_old_posts(self):
-        """History uses only the 30 days before a post. Older posts do not count.
+        """Unit test: add_labels uses only the 30 days before a post as history, so older posts do not count.
 
         Input: three posts dated 2026-09-01 to 2026-09-03 with 1000 likes each, and a fourth dated
         2026-10-20 with 10 likes, all by one author.
@@ -98,8 +109,10 @@ class LabelTests(unittest.TestCase):
 
 
 class ChunkTests(unittest.TestCase):
+    """Unit tests for pipeline.chunk_post."""
+
     def test_short_post_is_one_chunk(self):
-        """A short post is returned as one chunk with the id '<post id>:0'.
+        """Unit test: chunk_post returns a short post as one chunk with the id '<post id>:0'.
 
         Input: post p1 with the text 'original post number 1', which is well under the length limit.
 
@@ -111,7 +124,7 @@ class ChunkTests(unittest.TestCase):
         self.assertEqual(pipeline.chunk_post(mk(1)), [("p1:0", "original post number 1")])
 
     def test_long_post_is_split(self):
-        """A long post is split into chunks no longer than the limit, and no text is lost.
+        """Unit test: chunk_post splits a long post into chunks within the limit without losing any text.
 
         Input: 1000 copies of the word 'word', separated by spaces, split with a limit of 500
         characters.
@@ -130,8 +143,10 @@ class ChunkTests(unittest.TestCase):
 
 
 class EmbedderTests(unittest.TestCase):
+    """Unit tests for HashEmbedder and collection_name."""
+
     def test_hash_embedder(self):
-        """The offline hash embedder returns unit-length vectors and keeps similar texts close.
+        """Unit test: HashEmbedder returns unit-length vectors and keeps similar texts closer than unrelated ones.
 
         Input: three texts. Two are about LLM judge reliability, one about cats and dogs.
 
@@ -151,7 +166,7 @@ class EmbedderTests(unittest.TestCase):
         self.assertEqual(a, e.embed_queries(["llm judge reliability"])[0])
 
     def test_collection_name(self):
-        """The Chroma collection name is built from the embedding model name.
+        """Unit test: collection_name builds the Chroma collection name from the embedding model name.
 
         Input: the model name 'Qwen/Qwen3-Embedding-0.6B'.
 
@@ -164,8 +179,10 @@ class EmbedderTests(unittest.TestCase):
 
 
 class KnnTests(unittest.TestCase):
+    """Unit tests for knn_feature."""
+
     def test_weighted_mean(self):
-        """knn_feature averages neighbour labels, weighted by similarity, and skips unlabeled neighbours.
+        """Unit test: knn_feature averages neighbour labels weighted by similarity and skips unlabeled neighbours.
 
         Input: three neighbours: (similarity 1.0, label 1.0), (similarity 0.5, label -1.0) and
         (similarity 0.9, no label).
@@ -180,7 +197,7 @@ class KnnTests(unittest.TestCase):
         self.assertAlmostEqual(feat, (1.0 * 1.0 + 0.5 * -1.0) / 1.5)
 
     def test_empty(self):
-        """With no neighbours, knn_feature returns no value instead of zero.
+        """Unit test: knn_feature returns no value instead of zero when there are no neighbours.
 
         Input: an empty list of neighbours.
 
@@ -192,7 +209,7 @@ class KnnTests(unittest.TestCase):
         self.assertEqual(knn_feature([]), (None, 0))
 
     def test_top_k_only(self):
-        """Only the k most similar neighbours are used.
+        """Unit test: knn_feature uses only the k most similar neighbours.
 
         Input: two neighbours, (similarity 0.9, label 1.0) and (similarity 0.1, label 5.0), with k =
         1.
@@ -207,8 +224,10 @@ class KnnTests(unittest.TestCase):
 
 
 class SampleDataTests(unittest.TestCase):
+    """Integration test: the real cleaning and labelling functions together on the sample file."""
+
     def test_sample_file_pipeline(self):
-        """The whole cleaning and labelling path runs on the committed sample file.
+        """Integration test: Loading, cleaning, labelling and metadata building run together on the committed sample file.
 
         Input: data/sample/sample_posts.jsonl, a synthetic file of posts.
 

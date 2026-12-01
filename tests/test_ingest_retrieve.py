@@ -8,6 +8,9 @@ them back and writes the retrieval example with the knn(x) feature.
 The real `chromadb` client is replaced by a small in-memory fake (FakeChroma below), so the tests need only the
 standard library, like the rest of the repo-level tests. Embeddings come from the hashing "stub" embedder.
 
+Contains Isolation tests (ingest.main() / retrieve.main() against FakeChroma) and Unit tests (connect(), short()
+and the embedder copies).
+
 Run from the repo root:  python3 -m unittest tests.test_ingest_retrieve -v
 """
 import importlib.util
@@ -138,7 +141,8 @@ def run_quietly(fn):
 # ---------------------------------------------------------------- tests ----------------------------------------------
 
 class IngestMainTests(unittest.TestCase):
-    """ingest.main(): sample file -> clean -> label -> chunk -> embed -> Chroma, plus the ingest report."""
+    """Isolation tests of ingest.main() (sample file -> clean -> label -> chunk -> embed -> Chroma, plus the ingest report)
+    and a Unit test of ingest.connect()."""
 
     def setUp(self):
         """A fresh fake Chroma server and a temporary output folder per test."""
@@ -156,8 +160,9 @@ class IngestMainTests(unittest.TestCase):
             return json.load(f)
 
     def test_writes_every_chunk_and_a_matching_report(self):
-        """ingest.main() upserts every chunk of the cleaned sample (in batches of BATCH_SIZE) into the model's collection
-        and writes ingest_report.json whose counts, data version and SHA-256 match what was indexed.
+        """Isolation test: ingest.main() writes every chunk into a fake Chroma and an ingest report that matches the index.
+        Chunks are upserted in batches of BATCH_SIZE into the model's collection; the report's counts, data version and SHA-256 must match
+        what was indexed.
 
         Why: the report is the provenance record of a data version (which file, which hash, how many vectors);
         if it disagreed with the index, retrieval results could not be traced back to their data.
@@ -176,7 +181,7 @@ class IngestMainTests(unittest.TestCase):
         self.assertEqual(sum(1 for m in metas if m.get("has_label")) > 0, report["posts_with_label"] > 0)
 
     def test_running_twice_does_not_duplicate_vectors(self):
-        """Running ingest twice on the same file leaves the same number of vectors (upsert by chunk id).
+        """Isolation test: Running ingest.main() twice on the same file leaves the same number of vectors.
 
         Why: the ingest job is re-run when a container restarts; it must be idempotent, not double the index.
         """
@@ -185,8 +190,7 @@ class IngestMainTests(unittest.TestCase):
         self.assertEqual(first, second)
 
     def test_reset_collection_drops_old_vectors_first(self):
-        """With RESET_COLLECTION=1, ingest deletes the existing collection before loading, so vectors from an older
-        snapshot that are not in the new file disappear.
+        """Isolation test: With RESET_COLLECTION=1, ingest.main() deletes the old collection first, so stale vectors disappear.
 
         Why: when the account list changes, posts from removed accounts must leave the index, not linger forever.
         """
@@ -197,7 +201,7 @@ class IngestMainTests(unittest.TestCase):
         self.assertNotIn("old:0", self.fake.collections["peer_posts__stub"].rows)
 
     def test_reset_collection_on_an_empty_server_is_not_an_error(self):
-        """RESET_COLLECTION=1 on a server without the collection logs "nothing to drop" and still loads the data.
+        """Isolation test: RESET_COLLECTION=1 on a server without the collection logs "nothing to drop" and still loads the data.
 
         Why: the very first load of a new environment also uses the reset flag; it must not crash there.
         """
@@ -206,8 +210,7 @@ class IngestMainTests(unittest.TestCase):
         self.assertGreater(report["collection_count"], 0)
 
     def test_connect_waits_for_chroma_then_gives_up(self):
-        """ingest.connect() retries while Chroma refuses connections, returns once it answers, and exits with a message
-        naming host and port after the last retry.
+        """Unit test: ingest.connect() retries while a fake Chroma refuses connections and exits naming host and port after the last retry.
 
         Why: in docker compose Chroma starts at the same time as ingest; waiting avoids a race, and a clear exit
         message points at a wrong CHROMA_HOST instead of hanging.
@@ -228,7 +231,8 @@ def run_quietly_return(fn):
 
 
 class RetrieveMainTests(unittest.TestCase):
-    """retrieve.main(): query -> top-k similar posts + knn(x) feature -> retrieval_example.md."""
+    """Isolation tests of retrieve.main() (query -> top-k similar posts + knn(x) feature -> retrieval_example.md)
+    and Unit tests of short() and retrieve.connect()."""
 
     @classmethod
     def setUpClass(cls):
@@ -252,8 +256,8 @@ class RetrieveMainTests(unittest.TestCase):
             return log, f.read()
 
     def test_report_lists_top_k_posts_and_a_knn_value(self):
-        """retrieve.main() writes a report with exactly k ranked posts, most similar first, and a numeric knn(x)
-        computed from labeled posts in the 30 days before --asof.
+        """Isolation test: retrieve.main() writes a report with k posts, most similar first, and a numeric knn(x) value.
+        knn(x) is computed from labeled posts in the 30 days before --asof; the index is a fake Chroma filled by ingest.main().
 
         Why: this report is the MS2 retrieval deliverable; it checks that query embedding, top-k search, the
         time-window filter and the knn feature work together on the indexed data.
@@ -268,8 +272,8 @@ class RetrieveMainTests(unittest.TestCase):
         self.assertIn("wrote", log)
 
     def test_knn_is_na_when_no_labeled_posts_are_in_the_window(self):
-        """With --asof long before the sample data, no labeled neighbor falls in the 30-day window and the report
-        says "n/a" instead of a number.
+        """Isolation test: retrieve.main() reports knn(x) as "n/a" when no labeled post falls in the 30-day window.
+        --asof is set long before the sample data.
 
         Why: knn(x) must never be computed from posts outside the window (that would leak future information);
         an empty window has to be reported, not filled with 0.
@@ -278,7 +282,7 @@ class RetrieveMainTests(unittest.TestCase):
         self.assertIn("n/a (no labeled neighbors in window)", report)
 
     def test_long_post_text_is_shortened_in_the_table(self):
-        """short() collapses whitespace and cuts text longer than n characters with an ellipsis.
+        """Unit test: short() collapses whitespace and cuts text longer than n characters with an ellipsis.
 
         Why: posts are shown one per table row; long text would break the markdown table.
         """
@@ -288,7 +292,7 @@ class RetrieveMainTests(unittest.TestCase):
         self.assertEqual((len(cut), cut[-1]), (10, "…"))
 
     def test_connect_waits_for_chroma_then_gives_up(self):
-        """retrieve.connect() retries while Chroma refuses connections and exits with a message after the last retry.
+        """Unit test: retrieve.connect() retries while a fake Chroma refuses connections and exits with a message after the last retry.
 
         Why: same startup race as ingest in docker compose; the retrieval container must wait, then fail clearly.
         """
@@ -301,7 +305,7 @@ class RetrieveMainTests(unittest.TestCase):
 
 
 class EmbedderCopyTests(unittest.TestCase):
-    """embedder.py exists in src/ingest, src/retrieve and src/api/app so each container is self-contained."""
+    """Unit tests: embedder.py exists in src/ingest, src/retrieve and src/api/app so each container is self-contained."""
 
     @staticmethod
     def load(path, name):
@@ -312,7 +316,7 @@ class EmbedderCopyTests(unittest.TestCase):
         return mod
 
     def test_all_copies_are_identical(self):
-        """The three copies of embedder.py have byte-identical contents.
+        """Unit test: The three copies of embedder.py have byte-identical contents.
 
         Why: ingest embeds the posts and retrieve/the API embed the queries; if the copies drifted, queries and
         documents would land in different vector spaces and search would silently return wrong posts.
@@ -326,7 +330,7 @@ class EmbedderCopyTests(unittest.TestCase):
         self.assertEqual(len(set(contents)), 1, "run `make sync-embedder` after editing src/ingest/embedder.py")
 
     def test_ingest_copy_stub_and_collection_name(self):
-        """The ingest copy's get_embedder("stub") returns unit-length hash vectors and collection_name() slugs the model.
+        """Unit test: The ingest copy's stub embedder returns unit-length vectors and collection_name() slugs the model name.
 
         Why: ingest is the side that writes vectors; it must use the same stub embedder and the same collection name
         rule as the readers.
@@ -337,8 +341,9 @@ class EmbedderCopyTests(unittest.TestCase):
         self.assertEqual(emb.collection_name("Qwen/Qwen3-Embedding-0.6B"), "peer_posts__qwen_qwen3_embedding_0_6b")
 
     def test_sentence_transformer_uses_query_prompt_only_for_queries(self):
-        """SentenceTransformerEmbedder normalizes embeddings, and passes prompt_name="query" only for queries and only
-        when the model defines a query prompt (as Qwen3-Embedding does).
+        """Unit test: SentenceTransformerEmbedder normalizes embeddings and uses the query prompt only for queries.
+        prompt_name="query" is passed only for queries and only when the model defines a query prompt (as Qwen3-Embedding does); a fake
+        model replaces the real download.
 
         Why: Qwen3-Embedding expects an instruction prefix on queries but not on documents; mixing them up lowers
         search quality without any error. A fake model replaces the real (1 GB) download.

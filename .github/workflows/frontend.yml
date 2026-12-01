@@ -9,11 +9,13 @@ on:
       # pdf-text.test.ts reads the synthetic sample PDF from here.
       - "data/sample/materials/**"
       - ".github/workflows/frontend.yml"
+      - "scripts/check_test_labels.py"
   pull_request:
     paths:
       - "src/frontend/**"
       - "data/sample/materials/**"
       - ".github/workflows/frontend.yml"
+      - "scripts/check_test_labels.py"
   workflow_dispatch:
 
 concurrency:
@@ -46,6 +48,9 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: ESLint
         run: npm run lint
+      # Every test's comment must start with "<Type> test: <one sentence>" (see docs/testing.md).
+      - name: Test labels
+        run: python3 ../../scripts/check_test_labels.py src
       # Runs the tests with v8 coverage. No threshold (MS4's 50 % rule is for API/backend code); the numbers
       # go to the run summary and the HTML report is uploaded so frontend gaps stay visible.
       - name: Unit tests with coverage (vitest)

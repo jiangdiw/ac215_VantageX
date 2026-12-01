@@ -30,9 +30,10 @@ function hit(n: number) {
   };
 }
 
+// liveSearch(): Bluesky login + searchPosts, driven through its entry point with a fake fetch. Isolation tests.
 describe("liveSearch", () => {
   /**
-   * Checks that with no BSKY_IDENTIFIER or BSKY_APP_PASSWORD, liveSearch fails before any network call.
+   * Isolation test: liveSearch fails before any network call when BSKY_IDENTIFIER or BSKY_APP_PASSWORD is missing.
    * Expects: a LiveSearchError with status 503, the plain user message, a detail naming the missing variable,
    * and fetch never called.
    * Why: a misconfigured server should fail fast and say so in the log, without sending requests that would
@@ -49,7 +50,7 @@ describe("liveSearch", () => {
   });
 
   /**
-   * Checks the user-facing text when Bluesky rejects the login with HTTP 401.
+   * Isolation test: liveSearch shows a plain message without the status code when the fake login returns HTTP 401.
    * Expects: the message is exactly the plain sentence and contains no three-digit number; the HTTP status
    * 401 appears only in the detail.
    * Why: the spec says users must not see status codes. The status stays in the log for debugging.
@@ -63,7 +64,8 @@ describe("liveSearch", () => {
   });
 
   /**
-   * Checks that a network error (fetch throws a TypeError) gives the same plain message as a login failure.
+   * Isolation test: liveSearch gives the same plain message as a login failure when the fake fetch throws.
+   * The fake fetch throws a TypeError, as a real network error would.
    * Expects: status 502, the plain message, and the original error text "fetch failed" in the detail.
    * Why: users see one consistent message whatever went wrong, and the real cause is still recorded.
    */
@@ -78,7 +80,7 @@ describe("liveSearch", () => {
   });
 
   /**
-   * Checks the mapping from a searchPosts response to the page's result shape.
+   * Isolation test: liveSearch maps the fake searchPosts hits to the page's result shape and keeps only k of them.
    * Setup: login succeeds, and the search returns three hits while the request asks for k = 2.
    * Expects: mode "live", data_version "bluesky-live", exactly two results, and for the first result the post
    * id, author handle, similarity 0, y null, likes, reposts, replies and a bsky.app URL built from the handle and
@@ -108,7 +110,7 @@ describe("liveSearch", () => {
   });
 
   /**
-   * Checks the request that is sent to searchPosts.
+   * Isolation test: liveSearch sends the query, limit, top sort and session token to the fake searchPosts endpoint.
    * Setup: query "Qwen3-ASR" with k = 5; login returns the token "t".
    * Expects: the path is /xrpc/app.bsky.feed.searchPosts, q is the query, limit is "5", sort is "top", and the
    * Authorization header is "Bearer t".

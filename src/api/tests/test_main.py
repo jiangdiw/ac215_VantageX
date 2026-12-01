@@ -1,8 +1,10 @@
-"""Unit tests for app/main.py: startup wiring (Chroma connection, drafter choice, lifespan) and the error responses
+"""Unit and Isolation tests for app/main.py: startup wiring (Chroma connection, drafter choice, lifespan) and the error responses
 of the endpoints (503 when the index is missing, 502 when drafting fails).
 
 test_api.py covers the successful paths; these tests cover what happens when a dependency is missing or failing.
 Everything is faked in-process (no Chroma server, no model download, no Claude call).
+Unit tests: connect_chroma() and make_drafter(). Isolation tests: app startup and the endpoints through TestClient
+with fake indexes and drafters.
 
 Run from src/api:  uv run --group dev python -m unittest tests.test_main -v
 """
@@ -86,10 +88,10 @@ class AppStateTestCase(unittest.TestCase):
 
 
 class TestConnectChroma(unittest.TestCase):
-    """connect_chroma(): waiting for the Chroma server at startup."""
+    """Unit tests for connect_chroma(): waiting for the Chroma server at startup."""
 
     def test_retries_until_chroma_answers(self):
-        """connect_chroma keeps retrying while Chroma refuses connections and returns the client once heartbeat works.
+        """Unit test: connect_chroma retries while a mocked Chroma client refuses connections and returns it once heartbeat works.
 
         Why: in docker compose the API and Chroma start together; Chroma is often not ready for a few seconds, and the
         API must wait instead of crashing on the first refused connection.
@@ -102,7 +104,7 @@ class TestConnectChroma(unittest.TestCase):
         ready.heartbeat.assert_called_once()
 
     def test_gives_up_with_a_clear_error(self):
-        """When Chroma never answers, connect_chroma raises RuntimeError naming host and port after the last retry.
+        """Unit test: connect_chroma raises RuntimeError naming host and port when a mocked Chroma never answers.
 
         Why: a wrong CHROMA_HOST must fail fast with a message that says what to fix, not hang forever.
         """
@@ -112,10 +114,10 @@ class TestConnectChroma(unittest.TestCase):
 
 
 class TestMakeDrafter(unittest.TestCase):
-    """make_drafter(): which drafter the environment selects."""
+    """Unit tests for make_drafter(): which drafter the environment selects."""
 
     def test_no_api_key_means_mock_drafts(self):
-        """Without ANTHROPIC_API_KEY the API uses MockDrafter.
+        """Unit test: make_drafter returns MockDrafter when ANTHROPIC_API_KEY is not set.
 
         Why: local development and CI have no key; the app must still return drafts instead of failing.
         """
@@ -123,7 +125,7 @@ class TestMakeDrafter(unittest.TestCase):
             self.assertIsInstance(main.make_drafter(), MockDrafter)
 
     def test_drafter_mock_overrides_a_present_key(self):
-        """DRAFTER=mock forces MockDrafter even when a key is set.
+        """Unit test: make_drafter returns MockDrafter when DRAFTER=mock, even if a key is set.
 
         Why: lets the team demo or test the deployed service without spending Claude credits.
         """
@@ -131,7 +133,7 @@ class TestMakeDrafter(unittest.TestCase):
             self.assertIsInstance(main.make_drafter(), MockDrafter)
 
     def test_api_key_selects_claude_with_configured_model_and_effort(self):
-        """With a key, the API uses ClaudeDrafter with CLAUDE_MODEL and CLAUDE_EFFORT from the environment.
+        """Unit test: make_drafter returns ClaudeDrafter with CLAUDE_MODEL and CLAUDE_EFFORT when a key is set.
 
         Why: the model and effort are changed through deployment config, not code; this guards that wiring.
         """
@@ -143,11 +145,11 @@ class TestMakeDrafter(unittest.TestCase):
 
 
 class TestLifespan(AppStateTestCase):
-    """Startup: building the index and drafter when nothing was injected."""
+    """Isolation test of startup: building the index and drafter when nothing was injected."""
 
     def test_startup_builds_index_from_env_when_nothing_is_injected(self):
-        """On startup the app loads the embedder named by EMBED_MODEL, connects to CHROMA_HOST:CHROMA_PORT and builds
-        the PeerIndex and drafter.
+        """Isolation test: App startup builds the PeerIndex and drafter from environment variables when nothing was injected.
+        It loads the embedder named by EMBED_MODEL and connects to CHROMA_HOST:CHROMA_PORT; connect_chroma is mocked.
 
         Why: this is the production start path (the container sets only env vars); the other tests inject fakes and
         would not notice if it broke.
@@ -167,10 +169,10 @@ class TestLifespan(AppStateTestCase):
 
 
 class TestErrorResponses(AppStateTestCase):
-    """What callers (the web app) receive when the index or the drafter is unavailable."""
+    """Isolation tests: what callers (the web app) receive when the index or the drafter is unavailable."""
 
     def test_health_reports_empty_index_instead_of_failing(self):
-        """/health returns 200 with index_size 0 and data_version null when the collection does not exist yet.
+        """Isolation test: GET /health returns 200 with index_size 0 and data_version null when the collection does not exist yet.
 
         Why: health checks must not fail just because ingest has not run; the numbers tell the operator what is missing.
         """
@@ -178,7 +180,7 @@ class TestErrorResponses(AppStateTestCase):
         self.assertEqual(body, {"status": "ok", "index_size": 0, "data_version": None, "drafter": "mock"})
 
     def test_retrieve_is_503_when_index_is_missing(self):
-        """/retrieve returns 503 with the "run the ingest job" message when the collection does not exist.
+        """Isolation test: POST /retrieve returns 503 with a 'run the ingest job' message when the collection does not exist.
 
         Why: 503 tells the web app the service is temporarily unavailable (shown as "similar posts unavailable"),
         unlike a 500 that would look like a bug.
@@ -188,7 +190,7 @@ class TestErrorResponses(AppStateTestCase):
         self.assertIn("run the ingest job", res.json()["detail"])
 
     def test_draft_is_503_when_index_is_missing(self):
-        """/draft with context_k > 0 returns 503 when the collection does not exist.
+        """Isolation test: POST /draft with context_k > 0 returns 503 when the collection does not exist.
 
         Why: drafting asks the index for peer posts first; that dependency failing must also map to 503.
         """
@@ -196,8 +198,8 @@ class TestErrorResponses(AppStateTestCase):
         self.assertEqual(res.status_code, 503)
 
     def test_draft_without_peer_context_still_needs_the_index(self):
-        """/draft with context_k = 0 skips the similar-post search but still returns 503 when the collection is missing,
-        because the response reports the index's data_version.
+        """Isolation test: POST /draft with context_k = 0 still returns 503 when the collection is missing.
+        It skips the similar-post search, but the response reports the index's data_version, which needs the collection.
 
         Why: documents a current limitation: drafts grounded only in the author's sources cannot be made while the
         peer index is down. If the team decouples them later, this test should change on purpose, not by accident.
@@ -206,7 +208,7 @@ class TestErrorResponses(AppStateTestCase):
         self.assertEqual(res.status_code, 503)
 
     def test_draft_is_502_when_the_drafter_fails(self):
-        """/draft returns 502 with the drafter's message when the Claude call fails.
+        """Isolation test: POST /draft returns 502 with the drafter's message when a failing fake drafter raises DraftError.
 
         Why: 502 means "an upstream service failed"; the web app shows "drafting unavailable, try again" and the
         message says why (unreachable, rate limit, refusal).

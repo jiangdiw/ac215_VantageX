@@ -15,6 +15,7 @@ What the tests cover and how they are organized: [testing.md](testing.md).
 | `crawl.yml` | Bluesky crawler (`src/crawl`) | `src/crawl/**` | flake8, unittest + coverage, docker build |
 | `pipeline.yml` | Ingest / retrieve (`src/ingest`, `src/retrieve`, `tests/`) | those folders | flake8, unittest + coverage, docker build (2 images) |
 | `frontend.yml` | Web app (`src/frontend`) | `src/frontend/**`, `data/sample/materials/**` | ESLint, vitest + coverage (report only), `next build`, docker build |
+| `cross-component.yml` | Trend chain + draft chain (`tests/cross_component/`) | any component on either chain, `data/sample/**` | real components connected: trend model -> trend API -> web app client; ingest -> Chroma -> ML API -> web app clients |
 | `python-component.yml` | (shared) | called by the Python workflows above | the lint / test / build steps themselves |
 
 Every Python workflow also runs when `.flake8` or `python-component.yml` changes, because those change its checks.
@@ -28,7 +29,8 @@ say which folder, test command and image. A change to the pipeline is made once.
 
 ## Stages and what fails the pipeline
 
-1. **Lint** (`flake8` 7.1.1, rules in `/.flake8`; ESLint for the frontend). Any reported problem fails the job.
+1. **Lint** (`flake8` 7.1.1, rules in `/.flake8`; ESLint for the frontend) and the **test label check**
+   (`scripts/check_test_labels.py`: every test starts with "<Type> test: <one sentence>"). Any problem fails the job.
 2. **Tests + coverage.** Tests run under `coverage run`; any failing test fails the job. Then
    `coverage report --fail-under=50` fails the job if line coverage of the component's code (tests excluded) is
    below 50 % (MS4 requirement). The HTML report is uploaded as an artifact named `coverage-<component>`.
@@ -68,7 +70,7 @@ uv run --group dev --with coverage coverage report --show-missing
 | Trend API (`app`) | 95 % |
 | Trend model (`trends`) | 88 % |
 | Collector (`collect`) | 93 % |
-| Crawler | 64 % |
+| Crawler | 90 % |
 | Ingest / retrieve | 96 % |
 | Frontend (`src`) | 24 % (report only) |
 

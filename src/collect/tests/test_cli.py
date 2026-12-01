@@ -9,7 +9,7 @@ from tests.helpers import HttpTestCase, ok
 
 
 class CliEndToEnd(HttpTestCase):
-    """backfill -> daily -> freeze -> check -> export through the real command line, with a fake Hacker News."""
+    """Isolation test of backfill -> daily -> freeze -> export through cli.main with a fake Hacker News, plus a Unit test of the parser."""
 
     def setUp(self):
         super().setUp()
@@ -32,7 +32,8 @@ class CliEndToEnd(HttpTestCase):
         return code, out.getvalue()
 
     def test_full_cycle(self):
-        """backfill, daily, a repeated backfill (no new HTTP calls), freeze and export all exit 0 via cli.main against a fake HN API.
+        """Isolation test: backfill, daily, a repeated backfill, freeze and export all exit 0 via cli.main against a fake HN API.
+        The repeated backfill makes no new HTTP calls.
         Why: end-to-end guard that the commands wire together and that re-running a backfill is idempotent.
         """
         with mock.patch.object(common, "utcnow", lambda: common.datetime(2026, 11, 2, 6, tzinfo=common.UTC)):
@@ -52,7 +53,7 @@ class CliEndToEnd(HttpTestCase):
             self.assertIn("hackernews.jsonl.gz", out)
 
     def test_parser_defaults(self):
-        """`backfill` with no options leaves --since unset and cli.PLANNERS lists exactly the five sources.
+        """Unit test: the `backfill` parser leaves --since unset by default and cli.PLANNERS lists exactly the five sources.
         Why: --since must default at run time (today minus 365 days), and no source may silently go missing.
         """
         args = cli.build_parser().parse_args(["backfill"])
