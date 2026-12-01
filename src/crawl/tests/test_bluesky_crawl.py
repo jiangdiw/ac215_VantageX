@@ -49,8 +49,10 @@ def run(pages, cap=100, pages_out=None):
 
 
 class PagingTests(unittest.TestCase):
+    """Isolation tests of fetch_posts paging, with get_json replaced by a fake."""
+
     def test_old_repost_does_not_stop_paging(self):
-        """A repost older than the window must not end the crawl; the next page still has posts in the window.
+        """Isolation test: a repost older than the window must not end the crawl, because the next page still has posts in the window.
 
         Input: page 1 holds a repost whose createdAt (2026-05-01, before SINCE) is the original post's date,
         followed by an original post inside the window, and has a cursor. Page 2 holds one more original post
@@ -68,7 +70,7 @@ class PagingTests(unittest.TestCase):
         self.assertEqual(requests, 2)
 
     def test_stops_at_the_first_post_older_than_the_window(self):
-        """Once an original post is older than SINCE, paging stops and older items are not read.
+        """Isolation test: once an original post is older than SINCE, paging stops and older items are not read.
 
         Input: page 1 has a post newer than UNTIL (skipped), a post inside the window (kept), and a post older
         than SINCE (stop). It also has a cursor, and page 2 would contain another post inside the window.
@@ -86,7 +88,7 @@ class PagingTests(unittest.TestCase):
         self.assertEqual(requests, 1)
 
     def test_stops_when_there_is_no_cursor(self):
-        """A page without a cursor is the last page, so no second request is made.
+        """Isolation test: a page without a cursor is the last page, so no second request is made.
 
         Input: one page with one in-window post and no cursor.
         Expected: one post is kept and one request is made.
@@ -97,7 +99,7 @@ class PagingTests(unittest.TestCase):
         self.assertEqual(requests, 1)
 
     def test_max_pages_limit_ends_the_crawl(self):
-        """The crawl stops after MAX_PAGES_PER_ACCOUNT pages even when the server keeps returning cursors.
+        """Isolation test: the crawl stops after MAX_PAGES_PER_ACCOUNT pages even when the server keeps returning cursors.
 
         Input: a server that returns an in-window post and a cursor on every request, with the limit patched to 2.
         Expected: exactly two requests, and two posts kept.
@@ -112,8 +114,10 @@ class PagingTests(unittest.TestCase):
 
 
 class FilterTests(unittest.TestCase):
+    """Isolation tests of which items fetch_posts keeps, with get_json replaced by a fake."""
+
     def test_replies_and_reposts_are_not_kept(self):
-        """Only original posts are kept. Replies and reposts inside the window are dropped.
+        """Isolation test: only original posts are kept, so replies and reposts inside the window are dropped.
 
         Input: one original post, one reply, and one repost, all inside the window.
         Expected: only the original post is kept.
@@ -126,7 +130,7 @@ class FilterTests(unittest.TestCase):
         self.assertEqual([i["post"]["record"]["text"] for i in kept], ["original"])
 
     def test_item_without_created_time_is_skipped(self):
-        """A post with no createdAt is skipped without ending the crawl.
+        """Isolation test: a post with no createdAt is skipped without ending the crawl.
 
         Input: a post with no createdAt, followed by an in-window post.
         Expected: only the post with a time is kept.
@@ -139,8 +143,10 @@ class FilterTests(unittest.TestCase):
 
 
 class CapAndLogTests(unittest.TestCase):
+    """Isolation tests of the per-account cap and the raw page log, with get_json replaced by a fake."""
+
     def test_cap_stops_collection_at_the_limit(self):
-        """Collection stops once `cap` posts are kept, even if more posts are available.
+        """Isolation test: collection stops once `cap` posts are kept, even if more posts are available.
 
         Input: one page with five in-window posts and a cursor, and cap = 3.
         Expected: exactly three posts are kept, and no second request is made.
@@ -153,7 +159,7 @@ class CapAndLogTests(unittest.TestCase):
         self.assertEqual(requests, 1)
 
     def test_every_raw_page_is_written_to_the_log(self):
-        """Each page received from the API is written to the raw log as one JSON line.
+        """Isolation test: each page received from the API is written to the raw log as one JSON line.
 
         Input: two pages, the first with a cursor.
         Expected: the log has two lines, and each line is the page exactly as returned.

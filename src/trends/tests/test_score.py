@@ -1,3 +1,4 @@
+"""Integration tests: score.run on models trained by the real train.run on synthetic features."""
 import json
 
 import joblib
@@ -34,6 +35,11 @@ def trained(tmp_path):
 
 
 def test_scores_only_unlabeled_rows_ranked_with_reasons(trained, tmp_path):
+    """Integration test: score.run on a model trained by train.run writes trends.v1 JSON with only unlabeled candidates, ranked with reasons.
+
+    Checks: items are sorted by lasting_score in [0, 1], ranked 1..n, and carry reasons and series.
+    Why: protects the JSON contract (as_of_week, 16 integer series weeks, gate info) that the API and frontend read.
+    """
     feats, model, cands = trained
     meta = score.run(str(feats), str(model), str(tmp_path / "trends.json"), log=lambda *_: None)
     doc = json.loads((tmp_path / "trends.json").read_text())
@@ -51,6 +57,10 @@ def test_scores_only_unlabeled_rows_ranked_with_reasons(trained, tmp_path):
 
 
 def test_strongest_reason_follows_the_planted_signal(trained, tmp_path):
+    """Integration test: the top-scored item's first reason is the planted signal, n_sources_cross, with effect 'raises'.
+
+    Why: checks that the explanations shown to users reflect what actually drives the model.
+    """
     feats, model, _ = trained
     score.run(str(feats), str(model), str(tmp_path / "trends.json"), log=lambda *_: None)
     doc = json.loads((tmp_path / "trends.json").read_text())
@@ -60,6 +70,10 @@ def test_strongest_reason_follows_the_planted_signal(trained, tmp_path):
 
 
 def test_refuses_a_model_that_failed_its_gate(trained, tmp_path):
+    """Integration test: score.run raises ScoreError for a model whose saved gate failed, and runs only when allow_failed_gate=True.
+
+    Why: a model no better than the null test must not publish scores by accident.
+    """
     feats, model, _ = trained
     saved = joblib.load(model / "model.joblib")
     saved["gate"] = {**saved["gate"], "passed": False}
@@ -70,6 +84,10 @@ def test_refuses_a_model_that_failed_its_gate(trained, tmp_path):
 
 
 def test_refuses_features_of_another_version(trained, tmp_path):
+    """Integration test: score.run raises ScoreError when the data card's features_version differs from the one the model was trained on.
+
+    Why: feature definitions that changed since training would silently give wrong scores.
+    """
     feats, model, _ = trained
     card = json.loads((feats / "data_card.json").read_text())
     card["features_version"] = "features.v999"

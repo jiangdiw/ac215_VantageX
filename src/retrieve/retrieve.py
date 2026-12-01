@@ -2,7 +2,7 @@
 import argparse
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import chromadb
 
@@ -58,7 +58,7 @@ def main():
     pairs = [(1.0 - d, m.get("y")) for m, d in zip(nn["metadatas"][0], nn["distances"][0])]
     feature, n_used = knn_feature(pairs, k=20)
 
-    lines = [f"# Retrieval example", "",
+    lines = ["# Retrieval example", "",
              f"- **Query:** `{args.query}`",
              f"- **Embedding model:** `{model}`  |  **top-k:** {args.k}",
              f"- **knn window:** 30 days before {args.asof}", "",
@@ -69,7 +69,7 @@ def main():
         y = f"{m['y']:+.2f}" if "y" in m else "n/a"
         lines.append(f"| {i} | {r['sim']:.3f} | {m['author']} | {m['created_at'][:10]} | {y} | {short(r['doc'])} |")
     knn_text = "n/a (no labeled neighbors in window)" if feature is None else f"{feature:+.3f} (from {n_used} similar posts)"
-    lines += ["", f"## knn(x) feature", "", f"Similarity-weighted mean y of similar recent posts: **{knn_text}**", ""]
+    lines += ["", "## knn(x) feature", "", f"Similarity-weighted mean y of similar recent posts: **{knn_text}**", ""]
     report = "\n".join(lines)
     print(report, flush=True)
 

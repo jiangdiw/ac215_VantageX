@@ -108,14 +108,17 @@ make run                    # build, start Chroma, ingest sample data, print the
 ```
 
 - Fast smoke test without downloading the embedding model: `EMBED_MODEL=stub make run`.
-- Unit tests: `make test`.
+- Tests: `make test` (every Python component); see [docs/testing.md](docs/testing.md).
 - Real data: one-time setup in [docs/data_workflow.md](docs/data_workflow.md), then `make data-pull`.
 
 | Make target | What it does |
 |---|---|
 | `make run` | Build images and run the full pipeline once |
 | `make up` / `make down` | Start / stop all services |
-| `make test` | Run unit tests (ingest / retrieve) |
+| `make test` | Run every Python component's tests |
+| `make test-ingest-retrieve` | Run the ingest / retrieve container tests |
+| `make lint` | flake8 on all Python code (same rules as CI; see [docs/ci.md](docs/ci.md)) |
+| — | Test levels, tools and coverage: [docs/testing.md](docs/testing.md) |
 | `make test-crawl` | Run crawl schema and adapter tests (uses uv) |
 | `make test-api` | Run ML API tests (in-memory Chroma, mock drafter) |
 | `make lock` | Refresh `uv.lock` for each container after changing `pyproject.toml` |

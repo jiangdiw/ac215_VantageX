@@ -23,8 +23,10 @@ def getposts_response(uris):
 
 
 class DeletedCheckTests(unittest.TestCase):
+    """Isolation tests of deleted_check, with get_json replaced by a fake getPosts server."""
+
     def test_requests_are_sent_in_batches_of_25(self):
-        """The URIs are sent to getPosts in batches of at most BATCH (25) per request.
+        """Isolation test: the URIs are sent to getPosts in batches of at most BATCH (25) per request.
 
         Input: 60 URIs, and a fake server that returns every URI it is asked for.
         Expected: three requests with 25, 25 and 10 URIs, and the report counts 60 checked and 0 missing.
@@ -43,7 +45,7 @@ class DeletedCheckTests(unittest.TestCase):
         self.assertEqual((report["checked"], report["missing_count"]), (60, 0))
 
     def test_reports_the_uris_that_no_longer_come_back(self):
-        """URIs that getPosts does not return are reported as missing, in their original order.
+        """Isolation test: URIs that getPosts does not return are reported as missing, in their original order.
 
         Input: four stored URIs, and a server that returns only the first and third.
         Expected: missing_count is 2 and missing_uris lists the second and fourth URIs.
@@ -58,7 +60,7 @@ class DeletedCheckTests(unittest.TestCase):
         self.assertEqual((report["checked"], report["missing_count"]), (4, 2))
 
     def test_request_uses_the_getposts_endpoint_and_uris_parameter(self):
-        """Each request goes to app.bsky.feed.getPosts with one 'uris' parameter per URI.
+        """Isolation test: each request goes to app.bsky.feed.getPosts with one 'uris' parameter per URI.
 
         Input: two URIs.
         Expected: the path is /xrpc/app.bsky.feed.getPosts and the parameters are [('uris', uri1), ('uris', uri2)].
@@ -73,7 +75,7 @@ class DeletedCheckTests(unittest.TestCase):
         self.assertEqual(params, [("uris", uri(1)), ("uris", uri(2))])
 
     def test_empty_list_makes_no_requests(self):
-        """With no stored URIs, nothing is requested and the report is empty.
+        """Isolation test: with no stored URIs, nothing is requested and the report is empty.
 
         Input: an empty list.
         Expected: get_json is never called, and the report shows 0 checked and 0 missing.
@@ -86,8 +88,10 @@ class DeletedCheckTests(unittest.TestCase):
 
 
 class SanityTests(unittest.TestCase):
+    """Unit tests of the sanity statistics on a small posts_flat.jsonl in a temporary folder."""
+
     def test_counts_match_the_rows(self):
-        """The sanity report counts empty text, missing language, zero engagement, duplicates and the date range.
+        """Unit test: the sanity report counts empty text, missing language, zero engagement, duplicates and the date range.
 
         Input: a small posts_flat.jsonl with three rows:
         row 1, author x, English, with likes, a quote and a link, created 2026-10-01;

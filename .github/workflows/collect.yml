@@ -1,0 +1,38 @@
+# CI for the daily trend-data collector (src/collect: arXiv, Hacker News, GitHub, Hugging Face, Bluesky).
+name: Collector
+
+on:
+  push:
+    paths:
+      - "src/collect/**"
+      - ".flake8"
+      - ".github/workflows/collect.yml"
+      - ".github/workflows/python-component.yml"
+      - "scripts/check_test_labels.py"
+  pull_request:
+    paths:
+      - "src/collect/**"
+      - ".flake8"
+      - ".github/workflows/collect.yml"
+      - ".github/workflows/python-component.yml"
+      - "scripts/check_test_labels.py"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/python-component.yml
+    with:
+      component: collector
+      working-directory: src/collect
+      lint-paths: src/collect
+      # Standard library only; every HTTP call is served by a fake handler (no network). -b hides test prints.
+      test-command: unittest discover -b -s . -t . -p "test_*.py"
+      coverage-source: collect
+      docker-images: '[{"name": "collect", "context": "src/collect", "file": "src/collect/Dockerfile"}]'

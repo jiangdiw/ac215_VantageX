@@ -1,0 +1,25 @@
+# flake8 settings for every Python component (CI runs `flake8 <component folder>` from the repo root).
+# The rules are relaxed only where they conflict with the style the code already uses consistently.
+[flake8]
+# The codebase is written for wide editors; 140 keeps every existing line except data tables (below).
+max-line-length = 140
+extend-ignore =
+    # Continuation-line indentation and nested-def spacing are style choices, not bugs.
+    E127, E128, E306,
+    # Tests use short one-liners (`a = 1; b = 2`, `fn = lambda: ...`) on purpose.
+    E702, E731
+per-file-ignores =
+    # Stop-word and keyword tables: one long line per language/source is easier to read than wrapped lists.
+    src/collect/collect/clean.py: E501
+    src/collect/collect/config.py: E501
+    # Test fixtures keep synthetic API payloads on one line.
+    */tests/*: E501
+exclude =
+    .git,
+    .venv,
+    __pycache__,
+    node_modules,
+    .next,
+    experiments,
+    data,
+    outputs

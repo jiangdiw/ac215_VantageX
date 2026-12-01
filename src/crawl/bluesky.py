@@ -268,6 +268,7 @@ class AccountScreening(_Model):
     passes_frequency: bool
     passes_english: bool
 
+
 ACCOUNT_SCHEMA_VERSION_V2 = "account.v2"
 
 

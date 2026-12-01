@@ -1,0 +1,43 @@
+# CI for the Bluesky crawler and the canonical post/account schema (src/crawl).
+name: Crawler
+
+on:
+  push:
+    paths:
+      - "src/crawl/**"
+      # test_crawl_integration.py feeds a crawled snapshot to the ingest pipeline (crawler -> ingest contract).
+      - "src/ingest/pipeline.py"
+      - ".flake8"
+      - ".github/workflows/crawl.yml"
+      - ".github/workflows/python-component.yml"
+      - "scripts/check_test_labels.py"
+  pull_request:
+    paths:
+      - "src/crawl/**"
+      - "src/ingest/pipeline.py"
+      - ".flake8"
+      - ".github/workflows/crawl.yml"
+      - ".github/workflows/python-component.yml"
+      - "scripts/check_test_labels.py"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/python-component.yml
+    with:
+      component: crawler
+      working-directory: src/crawl
+      lint-paths: src/crawl
+      # Schema, adapter and CLI tests on synthetic records (no Bluesky calls).
+      test-command: unittest discover -s tests -t .
+      # The crawler is flat modules in src/crawl (no package folder), so measure the folder minus tests/venv.
+      coverage-source: .
+      coverage-omit: "tests/*,.venv/*"
+      docker-images: '[{"name": "crawl", "context": "src/crawl", "file": "src/crawl/Dockerfile"}]'

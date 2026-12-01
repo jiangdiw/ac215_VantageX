@@ -1,4 +1,4 @@
-"""gs:// inputs and outputs of the CLI, on an in-memory fake of the Cloud Storage client."""
+"""Isolation tests of gs:// inputs and outputs (cloud layer and CLI), on an in-memory fake of the Cloud Storage client."""
 import json
 
 import numpy as np
@@ -52,6 +52,11 @@ def gcs(monkeypatch):
 
 
 def test_folders_round_trip(gcs, tmp_path):
+    """Isolation test: cloud.push uploads a nested folder to gs:// keeping relative paths, and input_dir downloads it back intact.
+
+    Checks: also that input_dir on a missing prefix raises FileNotFoundError.
+    Why: pipeline steps exchange folders through Cloud Storage; an empty download must fail with FileNotFoundError, not run on no data.
+    """
     src = tmp_path / "src"
     (src / "sub").mkdir(parents=True)
     (src / "a.txt").write_text("A")
@@ -66,6 +71,10 @@ def test_folders_round_trip(gcs, tmp_path):
 
 
 def test_nothing_is_uploaded_when_the_step_fails(gcs):
+    """Isolation test: cloud.output_dir uploads nothing to gs:// when the code inside it raises.
+
+    Why: a failed step must not leave partial outputs in the bucket that a later step would read as valid.
+    """
     with pytest.raises(RuntimeError):
         with cloud.output_dir("gs://bkt/trends/out") as out:
             open(f"{out}/partial.txt", "w").write("x")
@@ -74,6 +83,11 @@ def test_nothing_is_uploaded_when_the_step_fails(gcs):
 
 
 def test_train_and_score_read_and_write_gs(gcs, tmp_path):
+    """Isolation test: the CLI train, score and copy commands run end to end on gs:// paths and publish a trends.v1 JSON with items.
+
+    Setup: Cloud Storage is the in-memory fake client; train and score run through cli.main.
+    Why: Vertex AI pipeline steps only pass gs:// URIs, so the CLI must read and write them directly.
+    """
     rng = np.random.default_rng(0)
     feats = features_with_counts(tmp_path / "features", synthetic_candidates(rng, signal=True))
     null = write_features(tmp_path / "null", synthetic_candidates(rng, signal=False))

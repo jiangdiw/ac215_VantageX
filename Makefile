@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down lint test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -11,8 +11,21 @@ up:
 down:
 	docker compose down
 
-test:
+# Every Python component's tests (the frontend: make frontend-test; components connected: make test-cross)
+test: test-api test-trend-api test-trends test-collect test-crawl test-ingest-retrieve
+
+# ingest / retrieve container tests (tests/ at the repo root; plain python3, no environment needed)
+test-ingest-retrieve:
 	python3 -m unittest discover -s tests -v
+
+# Python lint, same rules and flake8 version as CI (config in .flake8)
+lint:
+	uvx flake8==7.1.1 src tests
+	python3 scripts/check_test_labels.py src tests
+
+# Cross-component tests: trend model -> trend API -> frontend, ingest -> Chroma -> ML API -> frontend (needs uv; Node 22 for the frontend half)
+test-cross:
+	python3 -m unittest discover -s tests/cross_component -t tests/cross_component -v
 
 # trend API tests (synthetic trends.json)
 test-trend-api:

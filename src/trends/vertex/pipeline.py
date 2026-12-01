@@ -6,7 +6,8 @@
     features null 4 ─┘
 
 Every step runs the trend image (src/trends/Dockerfile). Steps pass gs:// folders (downloaded and uploaded by
-trends.cloud; not the /gcs/ mount, which needs bucket-level permissions); the submitter (vertex/submit.py) chooses one folder per run, so runs never overwrite each
+trends.cloud; not the /gcs/ mount, which needs bucket-level permissions); the submitter (vertex/submit.py) chooses
+one folder per run, so runs never overwrite each
 other. `publish` copies the scores to the serving path the trend API reads, only after train and score succeed.
 """
 # No `from __future__ import annotations`: KFP reads the parameter annotations as real types.
