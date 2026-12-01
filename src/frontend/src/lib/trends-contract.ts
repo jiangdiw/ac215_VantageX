@@ -50,3 +50,6 @@ export const TrendSuggestions = z.object({
   items: z.array(TrendSuggestion),
 });
 export type TrendSuggestions = z.infer<typeof TrendSuggestions>;
+
+/** What the browser is told when the trend service fails (GET /api/trends -> 502); the cause stays in the server log. */
+export const TRENDS_UNAVAILABLE = "Trend suggestions are unavailable right now.";

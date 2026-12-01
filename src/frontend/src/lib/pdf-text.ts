@@ -15,15 +15,23 @@ export async function pdfToText(bytes: Uint8Array): Promise<{ text: string; page
   }
   let pages: number;
   let text: string;
+  let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
   try {
-    const pdf = await getDocumentProxy(new Uint8Array(bytes));
+    pdf = await getDocumentProxy(new Uint8Array(bytes));
+  } catch (err) {
+    throw new MaterialError(422, `Could not read the PDF: ${(err as Error).message}`);
+  }
+  // Checked before extraction: reading the text of a few-thousand-page PDF would cost the CPU time the limit is for.
+  if (pdf.numPages > MAX_PDF_PAGES) {
+    throw new MaterialError(413, `That PDF has ${pdf.numPages} pages; the limit is ${MAX_PDF_PAGES}.`);
+  }
+  try {
     const out = await extractText(pdf, { mergePages: true });
     pages = out.totalPages;
     text = out.text;
   } catch (err) {
     throw new MaterialError(422, `Could not read the PDF: ${(err as Error).message}`);
   }
-  if (pages > MAX_PDF_PAGES) throw new MaterialError(413, `That PDF has ${pages} pages; the limit is ${MAX_PDF_PAGES}.`);
   const clean = cleanText(text);
   if (!clean) throw new MaterialError(422, "No extractable text (scanned PDFs need OCR).");
   return { text: clean, pages };

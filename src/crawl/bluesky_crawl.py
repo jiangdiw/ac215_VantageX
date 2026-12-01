@@ -139,6 +139,12 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def count_lines(path: Path) -> int:
+    """Number of lines in a text file, closing the file afterwards (used for the manifest's per-file line counts)."""
+    with open(path, encoding="utf-8") as f:
+        return sum(1 for _ in f)
+
+
 def day_start(d: date) -> datetime:
     return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
 
@@ -236,7 +242,7 @@ def write_canonical(args, handles, accounts_path, records, profiles, per_account
         "errors": errors,
         "files": {
             name: {"sha256": sha256_file(can_dir / name),
-                   "lines": sum(1 for _ in open(can_dir / name, encoding="utf-8"))}
+                   "lines": count_lines(can_dir / name)}
             for name in ("posts.jsonl", "posts_flat.jsonl", "accounts.jsonl")
         },
     }

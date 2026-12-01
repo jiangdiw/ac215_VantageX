@@ -8,10 +8,18 @@ import { DEMO_EMAIL, getAuth } from "@/lib/auth";
 
 export type ActionState = { ok?: boolean; error?: string } | undefined;
 
-/** Only allow same-site relative paths as post-login targets (no open redirects). */
+const SAME_SITE = "https://vantagex.invalid";
+
+/**
+ * Only allow same-site relative paths as post-login targets (no open redirects). Browsers read "/\\host" like
+ * "//host" and drop tabs and newlines, so backslashes and control characters are refused too, and the result is
+ * re-parsed against a placeholder origin to make sure it cannot leave the site.
+ */
 function safeNext(value: FormDataEntryValue | null): string {
   const next = typeof value === "string" ? value : "";
-  return next.startsWith("/") && !next.startsWith("//") ? next : "/overview";
+  if (!next.startsWith("/") || next.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(next)) return "/overview";
+  const url = new URL(next, SAME_SITE);
+  return url.origin === SAME_SITE ? url.pathname + url.search + url.hash : "/overview";
 }
 
 /** Signs into the shared, read-only demo account (exists when DEMO_USER_PASSWORD is configured and seeded). */
