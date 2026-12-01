@@ -17,6 +17,7 @@ WEEKS = [f"2026-10-{d:02d}" for d in (5, 12, 19, 26)]
 
 
 def item(rank, name, display, source, weeks_ago, score):
+    """Build one scored trend entry (rank, name, source, weeks_ago, lasting_score, reasons) in the trends.v1 item layout."""
     return {"rank": rank, "name": name, "display": display, "source": source, "detected_week": "2026-10-12",
             "weeks_ago": weeks_ago, "lasting_score": score, "burst_z": 4.2, "n_sources_last_4_weeks": 2,
             "sources_last_4_weeks": ["arxiv", "github"],
@@ -25,6 +26,7 @@ def item(rank, name, display, source, weeks_ago, score):
 
 
 def doc(as_of="2026-11-02"):
+    """Build a synthetic trends.v1 document: SparseRL (arxiv + github), TabZoo and WMT26 (new this week), plus SparseRL's weekly series."""
     items = [item(1, "sparserl", "SparseRL", "arxiv", 3, 0.81),
              item(2, "sparserl", "SparseRL", "github", 2, 0.74),
              item(3, "tabzoo", "TabZoo", "github", 0, 0.52),
@@ -37,6 +39,7 @@ def doc(as_of="2026-11-02"):
 
 @pytest.fixture()
 def client(tmp_path):
+    """Fixture: write doc() to a temp trends.json, load it into a TrendStore with no refresh delay, and yield (TestClient, path)."""
     path = tmp_path / "trends.json"
     path.write_text(json.dumps(doc()))
     app.state.store = TrendStore(str(path), refresh_seconds=0)
@@ -46,6 +49,8 @@ def client(tmp_path):
 
 
 def test_health_reports_the_loaded_version(client):
+    """GET /health returns 200 with the loaded as_of_week, data_version, model_version, item count, and an x-request-id header.
+    Why: lets operators confirm which trends file and model are live, and that request ids are attached for log tracing."""
     c, _ = client
     r = c.get("/health")
     assert r.status_code == 200
@@ -55,6 +60,8 @@ def test_health_reports_the_loaded_version(client):
 
 
 def test_health_is_503_without_a_file(tmp_path):
+    """With no trends file, GET /health and GET /trends both return 503.
+    Why: Cloud Run/readiness checks must see the service as not ready instead of it serving empty or crashing with 500."""
     app.state.store = TrendStore(str(tmp_path / "missing.json"))
     try:
         with TestClient(app) as c:
@@ -65,6 +72,8 @@ def test_health_is_503_without_a_file(tmp_path):
 
 
 def test_lasting_view_lists_each_name_once_best_first(client):
+    """The default /trends view ('lasting') lists each name once (3 of 4 items), best score first, keeping SparseRL's top arxiv entry.
+    Why: a name found on several sources must not show up as duplicates in the main ranked list."""
     c, _ = client
     body = c.get("/trends").json()
     assert body["view"] == "lasting" and body["total"] == 3
@@ -73,6 +82,8 @@ def test_lasting_view_lists_each_name_once_best_first(client):
 
 
 def test_filters_and_paging(client):
+    """view=new keeps weeks_ago==0 items, source=github filters by source, min_score filters by score, and limit/offset page correctly.
+    Why: guards every query parameter of /trends that the frontend uses for filtering and pagination."""
     c, _ = client
     assert [i["name"] for i in c.get("/trends?view=new").json()["items"]] == ["tabzoo", "wmt26"]
     assert [i["source"] for i in c.get("/trends?view=all&source=github").json()["items"]] == ["github", "github"]
@@ -84,11 +95,15 @@ def test_filters_and_paging(client):
 @pytest.mark.parametrize("query", ["/trends?limit=0", "/trends?limit=101", "/trends?view=hot",
                                    "/trends?source=bluesky", "/trends?min_score=2"])
 def test_bad_parameters_are_rejected(client, query):
+    """Out-of-range or unknown query values (limit 0/101, view=hot, source=bluesky, min_score=2) return 422.
+    Why: invalid input must be rejected by validation instead of silently returning wrong or unbounded results."""
     c, _ = client
     assert c.get(query).status_code == 422
 
 
 def test_name_lookup_is_case_insensitive_and_returns_counts(client):
+    """GET /trends/SPARSERL finds SparseRL with best score 0.81, both source entries and weekly doc counts; a name with no series gets {}.
+    Why: users type names in any case, and the detail chart needs the series to line up with series_weeks."""
     c, _ = client
     r = c.get("/trends/SPARSERL")
     assert r.status_code == 200
@@ -100,12 +115,16 @@ def test_name_lookup_is_case_insensitive_and_returns_counts(client):
 
 
 def test_unknown_name_is_404(client):
+    """GET /trends/NotAName returns 404 and the error detail mentions the as_of_week (2026-11-02).
+    Why: unknown names need a clear not-found error that says which snapshot was searched, not a 500 or empty body."""
     c, _ = client
     r = c.get("/trends/NotAName")
     assert r.status_code == 404 and "2026-11-02" in r.json()["detail"]
 
 
 def test_meta_and_openapi_docs(client):
+    """GET /meta returns the file's meta (schema trends.v1) and /openapi.json documents /health, /meta, /trends and /trends/{name}.
+    Why: keeps the API self-documenting and makes sure no endpoint is dropped from the published spec."""
     c, _ = client
     assert c.get("/meta").json()["schema"] == "trends.v1"
     spec = c.get("/openapi.json").json()
@@ -113,6 +132,8 @@ def test_meta_and_openapi_docs(client):
 
 
 def test_new_file_is_picked_up_without_restart(client):
+    """After trends.json is rewritten with a newer mtime, /health reports the new as_of_week (2026-11-09).
+    Why: the weekly job replaces the file in place; the API must hot-reload it without a redeploy or restart."""
     c, path = client
     path.write_text(json.dumps(doc(as_of="2026-11-09")))
     os.utime(path, ns=(10**18, 10**18))           # make sure the modification time changes
@@ -120,6 +141,8 @@ def test_new_file_is_picked_up_without_restart(client):
 
 
 def test_bad_new_file_keeps_serving_the_last_good_one(client):
+    """If the new trends.json is invalid JSON, /health still says ok with the old as_of_week and reports 'last reload failed' in detail.
+    Why: a broken upload must not take the service down; it keeps the last good snapshot and surfaces the error."""
     c, path = client
     path.write_text("{not json")
     os.utime(path, ns=(2 * 10**18, 2 * 10**18))
@@ -128,6 +151,8 @@ def test_bad_new_file_keeps_serving_the_last_good_one(client):
 
 
 def test_each_request_writes_one_structured_log_line(client, caplog):
+    """One GET /trends?view=new writes exactly one JSON 'request' log line with severity, endpoint, items_returned and httpRequest.
+    Why: Cloud Logging dashboards and alerts rely on one structured line per request with these fields."""
     c, _ = client
     with caplog.at_level(logging.INFO, logger="vantagex.trend_api"):
         c.get("/trends?view=new", headers={"user-agent": "pytest"})
@@ -139,9 +164,12 @@ def test_each_request_writes_one_structured_log_line(client, caplog):
 
 
 def test_errors_are_logged_with_traceback(client, caplog, monkeypatch):
+    """When the store raises, the request returns 500 and an ERROR log line holds the message, the traceback and httpRequest status 500.
+    Why: unhandled errors must be debuggable from Cloud Logging, not only show up as a bare 500."""
     c, _ = client
 
     def boom():
+        """Stand-in for TrendStore.get that always fails, to simulate an unexpected server error."""
         raise RuntimeError("store exploded")
     monkeypatch.setattr(app.state.store, "get", boom)
     with caplog.at_level(logging.INFO, logger="vantagex.trend_api"):
@@ -153,6 +181,8 @@ def test_errors_are_logged_with_traceback(client, caplog, monkeypatch):
 
 
 def test_trace_header_is_linked_when_the_project_is_known(monkeypatch):
+    """trace_field turns an X-Cloud-Trace-Context header into a Cloud Trace field when GOOGLE_CLOUD_PROJECT is set, else returns {}.
+    Why: links logs to Cloud Run request traces in production without writing a broken trace field when run locally."""
     monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "proj")
     assert logs.trace_field("abc123/1;o=1") == {"logging.googleapis.com/trace": "projects/proj/traces/abc123"}
     monkeypatch.delenv("GOOGLE_CLOUD_PROJECT")

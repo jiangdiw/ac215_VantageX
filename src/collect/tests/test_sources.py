@@ -24,16 +24,26 @@ def atom(ids, total, error=False):
 
 
 class ArxivTests(HttpTestCase):
+    """arXiv collector: Atom parsing, pagination and planning (fake HTTP)."""
     def test_parse_feed(self):
+        """parse_feed strips the version suffix from the id (v2), collapses title whitespace and sorts the category tags.
+        Why: the id without version is the dedupe key; keeping "v2" would split one paper into several items.
+        """
         items, total = arxiv.parse_feed(atom(["2610.00001"], 1), "obs", "cs.CL")
         self.assertEqual(total, 1)
         self.assertEqual((items[0]["item_id"], items[0]["title"], items[0]["tags"]), ("2610.00001", "Title 2610.00001", ["cs.CL", "cs.LG"]))
 
     def test_error_entry_raises(self):
+        """An Atom feed whose only entry is arXiv's /api/errors entry raises RuntimeError.
+        Why: arXiv reports bad queries as a normal feed entry; without this the error would be stored as a paper.
+        """
         with self.assertRaises(RuntimeError):
             arxiv.parse_feed(atom([], 0, error=True), "obs")
 
     def test_pagination(self):
+        """fetch_window reads 450 results in 3 pages of 200, and the query spans 20261001 to 202610072359 (end day exclusive).
+        Why: guards against losing pages and against an off-by-one day that double-counts papers in adjacent windows.
+        """
         def handler(url, params, *_):
             start = params["start"]
             n = min(arxiv.PAGE_SIZE, 450 - start)
@@ -45,17 +55,27 @@ class ArxivTests(HttpTestCase):
         self.assertIn("202610072359", fake.calls[0][1]["search_query"])  # end day is exclusive
 
     def test_empty_page_before_total_is_an_error(self):
+        """An empty page while fewer than totalResults items were read raises RuntimeError.
+        Why: arXiv sometimes returns empty pages; failing the chunk makes it retry instead of saving partial data.
+        """
         self.serve(lambda *a: ok(atom([], 450)))
         with self.assertRaises(RuntimeError):
             arxiv.fetch_window("cs.CL", date(2026, 10, 1), date(2026, 10, 8))
 
     def test_plan(self):
+        """arxiv.plan makes 2 weekly windows per category for a 14-day backfill and one window per category for daily.
+        Why: checks the chunk layout that decides how many requests and files a run produces.
+        """
         self.assertEqual(len(arxiv.plan("backfill", date(2026, 1, 1), date(2026, 1, 15))), 2 * len(config.ARXIV_CATEGORIES))
         self.assertEqual(len(arxiv.plan("daily", date(2026, 1, 1), date(2026, 1, 4))), len(config.ARXIV_CATEGORIES))
 
 
 class HackerNewsTests(HttpTestCase):
+    """Hacker News collector (Algolia API): AI filter, range splitting and planning."""
     def test_filters_non_ai_and_splits_big_ranges(self):
+        """A day with 1500 hits (over the 1000-hit limit) is split into half-days, and only the AI story of each half is kept.
+        Why: Algolia silently truncates at 1000 hits, and non-AI stories ("Gardening tips") must not enter the data.
+        """
         def handler(url, params, *_):
             parts = params["numericFilters"].split(",")
             a = int(parts[0].split(">=")[1]); b = int(parts[1].split("<")[1])
@@ -71,10 +91,15 @@ class HackerNewsTests(HttpTestCase):
         self.assertEqual(items[0]["extra"]["discussion_url"].split("=")[0], "https://news.ycombinator.com/item?id")
 
     def test_plan_is_daily(self):
+        """hackernews.plan makes one chunk per day (7 chunks for 7 days).
+        Why: one-day chunks keep each request under Algolia's hit limit and make reruns cheap.
+        """
         self.assertEqual(len(hackernews.plan("daily", date(2026, 10, 1), date(2026, 10, 8))), 7)
 
 
 class GitHubTests(HttpTestCase):
+    """GitHub collector (search API): window splitting, pagination, query and rate-limit pacing."""
+
     @staticmethod
     def repo(n):
         return {"full_name": f"o/r{n}", "html_url": f"https://github.com/o/r{n}", "description": "d",
@@ -82,6 +107,9 @@ class GitHubTests(HttpTestCase):
                 "stargazers_count": n, "forks_count": 1, "open_issues_count": 0, "language": "Python"}
 
     def test_splits_when_over_1000_and_paginates(self):
+        """A window reporting over 1000 repos is split until each part fits, and each part is paged (100 + 50 repos).
+        Why: the search API returns at most 1000 results per query, so big windows would lose repos.
+        """
         def handler(url, params, *_):
             rng = params["q"].split("created:")[1]
             a, b = rng.split("..")
@@ -101,6 +129,9 @@ class GitHubTests(HttpTestCase):
         self.assertTrue(meta["authenticated"])
 
     def test_query_has_topic_and_exclusive_end(self):
+        """The search query contains topic:rag and created:2026-10-01T00:00:00Z..2026-10-07T23:59:59Z.
+        Why: the end day must be exclusive so adjacent weekly windows do not overlap.
+        """
         fake = self.serve(lambda *a: ok({"total_count": 0, "items": []}))
         github.fetch_window("rag", date(2026, 10, 1), date(2026, 10, 8))
         q = fake.calls[0][1]["q"]
@@ -108,12 +139,17 @@ class GitHubTests(HttpTestCase):
         self.assertIn("created:2026-10-01T00:00:00Z..2026-10-07T23:59:59Z", q)
 
     def test_slower_without_token(self):
+        """github._interval is over 5 s without GITHUB_TOKEN and under 3 s with one.
+        Why: the anonymous search limit is 10 requests/min (30 with a token); going faster gets the job blocked.
+        """
         self.assertGreater(github._interval(), 5)
         os.environ["GITHUB_TOKEN"] = "t"
         self.assertLess(github._interval(), 3)
 
 
 class HuggingFaceTests(HttpTestCase):
+    """Hugging Face collector: listing walk, notable filter, expand fallback, trending and Daily Papers."""
+
     @staticmethod
     def row(i, created, likes=5, downloads=0):
         return {"id": f"org/m{i}", "createdAt": created, "likes": likes, "downloads": downloads, "tags": ["x"], "pipeline_tag": "text-generation"}
@@ -125,19 +161,28 @@ class HuggingFaceTests(HttpTestCase):
         return ok([self.row(3, "2026-10-28T10:00:00Z", likes=0, downloads=900), self.row(4, "2026-10-01T10:00:00Z")])
 
     def test_walks_pages_until_start_and_filters_notable(self):
-        fake = self.serve(self.handler)
+        """fetch_new follows the next-page link, stops at an item older than start, and keeps only items with likes or downloads.
+        Why: backfill must stop early instead of walking the whole Hub, and skip the many zero-traction uploads.
+        """
+        self.serve(self.handler)
         items, stats = huggingface.fetch_new("models", date(2026, 10, 20), date(2026, 11, 1), notable_only=True, cap=None)
         self.assertEqual([i["item_id"] for i in items], ["org/m1", "org/m3"])  # m2 has no traction, m4 is too old
         self.assertEqual(stats["requests"], 2)
         self.assertEqual(items[0]["url"], "https://huggingface.co/org/m1")
 
     def test_daily_keeps_everything_new_and_respects_cap(self):
+        """With notable_only=False every new item is kept, but cap=2 stops after 2 items and sets stats["capped"].
+        Why: daily runs keep all new items but must stay bounded, and capping must be visible in the run report.
+        """
         self.serve(self.handler)
         items, stats = huggingface.fetch_new("models", date(2026, 10, 20), date(2026, 11, 1), notable_only=False, cap=2)
         self.assertEqual(len(items), 2)
         self.assertTrue(stats["capped"])
 
     def test_falls_back_when_expand_rejected(self):
+        """If the listing rejects expand[] with HTTP 400, fetch_new retries without it; datasets get kind "dataset" and a /datasets/ URL.
+        Why: the Hub API may reject expand; the collector should degrade gracefully instead of failing the chunk.
+        """
         def handler(url, params, *_):
             if "expand[]" in params:
                 return common.HttpError(400, url)
@@ -149,17 +194,26 @@ class HuggingFaceTests(HttpTestCase):
         self.assertTrue(items[0]["url"].startswith("https://huggingface.co/datasets/"))
 
     def test_trending_has_rank(self):
+        """fetch_trending stores each item's 1-based position as extra.trending_rank.
+        Why: the trending position is the signal for that listing and is not otherwise kept in the item.
+        """
         self.serve(lambda *a: ok([self.row(i, "2026-10-30T10:00:00Z") for i in range(5)]))
         items, _ = huggingface.fetch_trending("spaces")
         self.assertEqual([i["extra"]["trending_rank"] for i in items][:3], [1, 2, 3])
 
     def test_daily_papers(self):
+        """fetch_papers turns a Daily Papers entry into an item with upvotes and comments, and skips an entry without a paper id.
+        Why: malformed feed entries must be skipped instead of crashing the chunk.
+        """
         self.serve(lambda *a: ok([{"paper": {"id": "2610.00001", "title": "P", "summary": "S", "publishedAt": "2026-10-30T01:00:00.000Z", "upvotes": 12}, "numComments": 2},
                                   {"nothing": 1}]))
         items, _ = huggingface.fetch_papers(date(2026, 10, 30))
         self.assertEqual((len(items), items[0]["metrics"]), (1, {"upvotes": 12, "comments": 2}))
 
     def test_plan_shapes(self):
+        """Backfill plans 3 kind chunks + 1 papers chunk per day (13 for 10 days); daily plans trending + new per kind + papers (9).
+        Why: checks the chunk layout that decides what a run fetches.
+        """
         back = huggingface.plan("backfill", date(2026, 1, 1), date(2026, 1, 11))
         self.assertEqual(len(back), 3 + 10)  # three kinds + one papers chunk per day
         daily = huggingface.plan("daily", date(2026, 10, 30), date(2026, 11, 2))
@@ -167,6 +221,8 @@ class HuggingFaceTests(HttpTestCase):
 
 
 class BlueskyTests(HttpTestCase):
+    """Bluesky collector: parsing and privacy, paging, caps, 5xx splitting and login handling."""
+
     @staticmethod
     def post(n, reply=False):
         rec = {"text": f"post {n} about LLMs", "createdAt": "2026-10-30T10:00:00.000Z", "langs": ["en"]}

@@ -4,6 +4,10 @@ kfp = pytest.importorskip("kfp")     # in the `pipeline` dependency group: uv ru
 
 
 def test_pipeline_compiles_with_gate_before_score_and_publish(tmp_path):
+    """The compiled Vertex AI pipeline makes train-model wait for build-features and 5 null builds, score-names wait for train-model.
+
+    Why: scoring must never run before the gate in train; also checks train gets the W&B env vars. Skipped without kfp.
+    """
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vertex"))

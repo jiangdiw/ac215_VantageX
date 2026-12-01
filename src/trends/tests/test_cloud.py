@@ -52,6 +52,10 @@ def gcs(monkeypatch):
 
 
 def test_folders_round_trip(gcs, tmp_path):
+    """cloud.push uploads a nested folder to gs:// keeping relative paths, input_dir downloads it back intact, and a missing prefix raises.
+
+    Why: pipeline steps exchange folders through Cloud Storage; an empty download must fail with FileNotFoundError, not run on no data.
+    """
     src = tmp_path / "src"
     (src / "sub").mkdir(parents=True)
     (src / "a.txt").write_text("A")
@@ -66,6 +70,10 @@ def test_folders_round_trip(gcs, tmp_path):
 
 
 def test_nothing_is_uploaded_when_the_step_fails(gcs):
+    """cloud.output_dir uploads nothing to gs:// when the code inside it raises.
+
+    Why: a failed step must not leave partial outputs in the bucket that a later step would read as valid.
+    """
     with pytest.raises(RuntimeError):
         with cloud.output_dir("gs://bkt/trends/out") as out:
             open(f"{out}/partial.txt", "w").write("x")
@@ -74,6 +82,10 @@ def test_nothing_is_uploaded_when_the_step_fails(gcs):
 
 
 def test_train_and_score_read_and_write_gs(gcs, tmp_path):
+    """The CLI train, score and copy commands run end to end on gs:// paths (fake client) and publish a trends.v1 JSON with items.
+
+    Why: Vertex AI pipeline steps only pass gs:// URIs, so the CLI must read and write them directly.
+    """
     rng = np.random.default_rng(0)
     feats = features_with_counts(tmp_path / "features", synthetic_candidates(rng, signal=True))
     null = write_features(tmp_path / "null", synthetic_candidates(rng, signal=False))

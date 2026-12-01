@@ -12,6 +12,7 @@ def gh(item_id, observed, stars, query="llm"):
 
 
 class FreezeTests(unittest.TestCase):
+    """freeze.freeze / freeze.export on GitHub raw files spread over backfill and daily runs."""
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -28,6 +29,9 @@ class FreezeTests(unittest.TestCase):
         return {r["item_id"]: r for r in self.store.iter_jsonl_gz(f"frozen/{snapshot}/{name}.jsonl.gz")}
 
     def test_dedupes_keeps_latest_and_tracks_history(self):
+        """Freeze merges repeated observations into one row with the newest stars, first/last seen, all queries and day count; drops post-cutoff runs.
+        Why: protects the core dedupe rule, the history file (only multi-day items) and the manifest counts and checksum.
+        """
         manifest = freeze.freeze(self.store, cutoff=date(2026, 10, 6), sources=["github"])
         rows = self.rows("20261006")
         self.assertEqual(sorted(rows), ["o/x", "o/y"])  # o/z was observed after the cutoff
@@ -44,12 +48,18 @@ class FreezeTests(unittest.TestCase):
         self.assertEqual(self.store.get_json("frozen/LATEST.json")["snapshot"], "20261006")
 
     def test_same_day_reobservation_keeps_last(self):
+        """Two observations of o/x on 2026-10-06 keep the later one (13 stars) and still count as one observation day.
+        Why: history is one value per day; a same-day re-run must not add a day or keep stale metrics.
+        """
         self.store.put_jsonl_gz("raw/github/daily/run_date=2026-10-06/llm__c__d.jsonl.gz", [gh("o/x", "2026-10-06T09:00:00Z", 13)])
         freeze.freeze(self.store, cutoff=date(2026, 10, 6), sources=["github"])
         self.assertEqual(self.rows("20261006")["o/x"]["metrics"]["stars"], 13)
         self.assertEqual(self.rows("20261006")["o/x"]["n_observation_days"], 3)
 
     def test_snapshot_is_immutable_and_chains_to_parent(self):
+        """Re-freezing an existing snapshot name raises SystemExit; the next snapshot records its parent, new items and LATEST.json.
+        Why: published data versions must never be overwritten, and lineage between versions must be traceable.
+        """
         freeze.freeze(self.store, cutoff=date(2026, 10, 6), sources=["github"])
         with self.assertRaises(SystemExit):
             freeze.freeze(self.store, cutoff=date(2026, 10, 6), sources=["github"])
@@ -60,6 +70,9 @@ class FreezeTests(unittest.TestCase):
         self.assertEqual(self.store.get_json("frozen/LATEST.json")["snapshot"], "20261007")
 
     def test_sharded_freeze_gives_the_same_rows(self):
+        """Freezing GitHub with 3 hash shards gives the same rows and history as an unsharded freeze.
+        Why: sharding only saves memory for big sources (Bluesky); it must not change the output.
+        """
         from unittest import mock
         from collect import config
         freeze.freeze(self.store, snapshot="plain", cutoff=date(2026, 10, 6), sources=["github"])
@@ -72,10 +85,16 @@ class FreezeTests(unittest.TestCase):
         self.assertEqual(sorted(map(str, a)), sorted(map(str, b)))
 
     def test_missing_source_is_a_warning_not_a_crash(self):
+        """A source with no raw files (arxiv) adds a warning to the manifest instead of failing the freeze.
+        Why: one missing source should not block freezing the others.
+        """
         manifest = freeze.freeze(self.store, cutoff=date(2026, 10, 6), sources=["github", "arxiv"])
         self.assertTrue(any("arxiv" in w for w in manifest["warnings"]))
 
     def test_export_copies_files(self):
+        """export copies the snapshot's 3 files (items, history, manifest) to a folder and raises SystemExit for an unknown snapshot.
+        Why: export feeds `dvc add`; a typo in the snapshot name must fail loudly rather than export nothing.
+        """
         freeze.freeze(self.store, cutoff=date(2026, 10, 6), sources=["github"])
         with tempfile.TemporaryDirectory() as out:
             files = freeze.export(self.store, "20261006", out)
@@ -85,6 +104,7 @@ class FreezeTests(unittest.TestCase):
 
 
 class CheckTests(unittest.TestCase):
+    """Health checks in collect.check: source freshness, run errors, missing freeze and backfill gaps."""
     NOW = datetime(2026, 11, 2, 12, tzinfo=timezone.utc)
 
     def report(self, finished, errors=None, sources=("github", "arxiv")):
@@ -92,6 +112,9 @@ class CheckTests(unittest.TestCase):
                 "chunks": [{"source": s, "status": "ok"} for s in sources]}
 
     def test_fresh_and_stale_sources(self):
+        """source_status reports no problem for a 9-hour-old GitHub run, "last success" for an 81-hour-old arXiv run, and no run for Bluesky.
+        Why: the check command must flag sources whose daily job silently stopped.
+        """
         reports = [self.report("2026-11-02T03:00:00Z", sources=("github",)),
                    self.report("2026-10-30T03:00:00Z", sources=("arxiv",))]
         status = check.source_status(reports, self.NOW, {s: 36 for s in freeze.SOURCES})
@@ -100,11 +123,17 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(status["bluesky"]["problems"], ["no successful daily run"])
 
     def test_errors_in_newest_run_are_reported(self):
+        """An error recorded for GitHub in the newest daily run shows up in its problems with the error text ("boom").
+        Why: a run that finished recently but with errors must not look healthy.
+        """
         reports = [self.report("2026-11-02T03:00:00Z", errors=[{"source": "github", "error": "boom"}])]
         status = check.source_status(reports, self.NOW, {s: 36 for s in freeze.SOURCES})
         self.assertTrue(any("boom" in p for p in status["github"]["problems"]))
 
     def test_run_check_flags_missing_freeze_and_backfill_gaps(self):
+        """run_check fails and lists "no frozen snapshot" and missing arXiv backfill chunks when neither exists in the store.
+        Why: the check must catch an absent data version and incomplete history, not only stale daily runs.
+        """
         with tempfile.TemporaryDirectory() as d:
             store = LocalStore(d)
             store.put_json("runs/2026-11-02/a.json", self.report("2026-11-02T03:00:00Z", sources=tuple(freeze.SOURCES)))

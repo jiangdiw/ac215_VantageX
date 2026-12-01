@@ -26,6 +26,10 @@ def rows():
 
 
 def test_context_comes_only_from_items_before_the_first_candidate_week(tmp_path):
+    """collect_contexts keeps only arXiv/GitHub items dated before a name's first candidate week (10 for GRPOX), earliest first, at most 5.
+
+    Why: later items would leak the future into the category feature, and Bluesky post text must never be used as context.
+    """
     version = write_version(tmp_path / "v", rows())
     ctx = categorize.collect_contexts(str(version), ["grpox", "tabzoo"], {"grpox": 10}, PARAMS, max_context=5)
     grpox = ctx["grpox"]
@@ -46,6 +50,10 @@ def fake_scorer(prompts):
 
 
 def test_run_writes_a_text_free_table_and_reuses_the_cache(tmp_path):
+    """categorize.run writes categories.parquet (one category per name, no text columns) and contexts.jsonl.gz; a rerun categorizes nothing.
+
+    Why: the LLM step is slow, so cached names must not be scored again, and the shared table must not contain collected text.
+    """
     version = write_version(tmp_path / "v", rows())
     feats = tmp_path / "features"
     feats.mkdir()
@@ -66,6 +74,10 @@ def test_run_writes_a_text_free_table_and_reuses_the_cache(tmp_path):
 
 
 def test_category_features_are_one_hot_and_zero_for_unknown_names():
+    """add_features sets exactly one cat_<category> column to 1 for a categorized name and all zeros for a name with no category.
+
+    Why: uncategorized names must not get NaN or a fake category when these columns are fed to the model.
+    """
     cands = pd.DataFrame({"name": ["a", "b", "c"]})
     cats = pd.DataFrame({"name": ["a", "b"], "category": ["model", "generic"]})
     out = categorize.add_features(cands, cats)
@@ -75,6 +87,10 @@ def test_category_features_are_one_hot_and_zero_for_unknown_names():
 
 
 def test_prompt_lists_every_category_letter():
+    """build_prompt lists every lettered option from categorize.CATEGORIES and includes the given context line.
+
+    Why: a category missing from the prompt could never be chosen by the LLM.
+    """
     prompt = categorize.build_prompt("GRPOX", ["[arXiv paper] GRPOX: an early method"])
     for letter, _, _ in categorize.CATEGORIES:
         assert f"\n{letter}. " in prompt

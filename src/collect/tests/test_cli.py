@@ -2,7 +2,6 @@ import contextlib
 import io
 import tempfile
 import unittest
-from datetime import date
 from unittest import mock
 
 from collect import cli, common
@@ -33,6 +32,9 @@ class CliEndToEnd(HttpTestCase):
         return code, out.getvalue()
 
     def test_full_cycle(self):
+        """backfill, daily, a repeated backfill (no new HTTP calls), freeze and export all exit 0 via cli.main against a fake HN API.
+        Why: end-to-end guard that the commands wire together and that re-running a backfill is idempotent.
+        """
         with mock.patch.object(common, "utcnow", lambda: common.datetime(2026, 11, 2, 6, tzinfo=common.UTC)):
             code, _ = self.run_cli("backfill", "--source", "hackernews", "--since", "2026-10-28", "--until", "2026-10-31")
             self.assertEqual(code, 0)
@@ -50,6 +52,9 @@ class CliEndToEnd(HttpTestCase):
             self.assertIn("hackernews.jsonl.gz", out)
 
     def test_parser_defaults(self):
+        """`backfill` with no options leaves --since unset and cli.PLANNERS lists exactly the five sources.
+        Why: --since must default at run time (today minus 365 days), and no source may silently go missing.
+        """
         args = cli.build_parser().parse_args(["backfill"])
         self.assertIsNone(args.since)
         self.assertEqual(sorted(cli.PLANNERS), ["arxiv", "bluesky", "github", "hackernews", "huggingface"])
