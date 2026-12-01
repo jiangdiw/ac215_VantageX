@@ -14,7 +14,7 @@ What the tests cover and how they are organized: [testing.md](testing.md).
 | `collect.yml` | Collector (`src/collect`) | `src/collect/**` | flake8, unittest + coverage, docker build |
 | `crawl.yml` | Bluesky crawler (`src/crawl`) | `src/crawl/**` | flake8, unittest + coverage, docker build |
 | `pipeline.yml` | Ingest / retrieve (`src/ingest`, `src/retrieve`, `tests/`) | those folders | flake8, unittest + coverage, docker build (2 images) |
-| `frontend.yml` | Web app (`src/frontend`) | `src/frontend/**`, `data/sample/materials/**` | ESLint, vitest + coverage (report only), `next build`, docker build |
+| `frontend.yml` | Web app (`src/frontend`) | `src/frontend/**`, `data/sample/materials/**` | ESLint, test labels, vitest + coverage (fails below 50 %), `next build`, docker build |
 | `cross-component.yml` | Trend chain + draft chain (`tests/cross_component/`) | any component on either chain, `data/sample/**` | real components connected: trend model -> trend API -> web app client; ingest -> Chroma -> ML API -> web app clients |
 | `python-component.yml` | (shared) | called by the Python workflows above | the lint / test / build steps themselves |
 
@@ -42,8 +42,8 @@ A newer push to the same branch cancels the older run (`concurrency`).
 
 ## Secrets
 
-None. Tests use synthetic fixtures and fake clients for Claude, Bluesky, GitHub and GCS; the frontend tests are pure
-functions and `next build` needs no database. Nothing in CI can reach the shared Cloud SQL database.
+None. Tests use synthetic fixtures and fake clients for Claude, Bluesky, GitHub and GCS; the frontend tests fake the
+database, session and backends, and `next build` needs no database. Nothing in CI can reach the shared Cloud SQL database.
 
 ## Reproduce locally
 
@@ -72,6 +72,6 @@ uv run --group dev --with coverage coverage report --show-missing
 | Collector (`collect`) | 93 % |
 | Crawler | 90 % |
 | Ingest / retrieve | 96 % |
-| Frontend (`src`) | 24 % (report only) |
+| Frontend (`src`) | 96 % |
 
-The frontend has no coverage threshold (MS4 applies the 50 % rule to API and backend code). Details per test level: [testing.md](testing.md).
+Every component, the frontend included, fails CI below 50 % of lines. Details per test level: [testing.md](testing.md).

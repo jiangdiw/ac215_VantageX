@@ -27,6 +27,7 @@ with `scripts/check_test_labels.py` (also part of `make lint`): a test without a
 | **uvicorn + urllib** | Starting the real API process and calling it over HTTP (system tests) |
 | **Chroma server (`chroma run`)** | A real vector-database process for the ML API system test and the cross-component draft chain |
 | **vitest** + **@vitest/coverage-v8** | Frontend unit and isolation tests and their coverage; the frontend half of the cross-component tests |
+| **Testing Library** (`@testing-library/react`, `user-event`) + **jsdom** | Rendering React components and pages in a simulated browser and driving them like a user (click, type, upload) |
 | **flake8**, **ESLint** | Static checks (lint), run in CI before the tests |
 
 All tests use synthetic data only (no collected post text), and no test needs a secret or the network:
@@ -57,7 +58,7 @@ Counts are test functions (a parametrized test counts once; vitest `it.each` cou
 | Collector | `src/collect/tests/` | 24 | 24 | 11 | — | — (see gaps) | 59 |
 | Crawler | `src/crawl/tests/` | 17 | 12 | 3 | — | crawler -> ingest (1) | 33 |
 | Ingest / retrieve | `tests/test_pipeline.py`, `tests/test_ingest_retrieve.py` | 17 | 6 | 1 | — | draft chain, crawler -> ingest | 24 |
-| Frontend | `src/frontend/src/lib/*.test.ts` | 50 | 18 | — | — | trend chain, draft chain | 68 |
+| Frontend | `src/frontend/src/**/*.test.ts(x)` | 91 | 175 | — | — | trend chain, draft chain | 266 |
 
 What the levels cover, per component:
 
@@ -69,7 +70,7 @@ What the levels cover, per component:
 | Collector | language/topic filters, generic names, retry/backoff, parsers | every source adapter against a fake HTTP server; runner; full CLI cycle against a fake Hacker News API | freeze / clean / export / check on a real local store |
 | Crawler | canonical post/account schema, Bluesky adapter, committed JSON schemas | crawl script and snapshot check against a fake Bluesky API | Integration: `backfill` writes a snapshot whose manifest and hashes match the files; `check_snapshot` reads it back and finds a post deleted after the crawl; snapshots cannot be overwritten |
 | Ingest / retrieve | cleaning, labels, chunks, knn(x), Chroma wait, embedder copies identical | `ingest.main()` / `retrieve.main()` on the sample file against a fake Chroma | sample file through the whole cleaning + labeling path |
-| Frontend | paper-link rules (SSRF), PDF text, source limits, trend picking, anonymization, contracts | `downloadPaper`, `liveSearch`, `getTrendSuggestions` with a fake network | see cross-component below |
+| Frontend | paper-link rules (SSRF), PDF text, source limits, trend picking, anonymization, contracts; presentational components (`ui.tsx`, charts, post card, drafts list, sources picker) | every API route with a fake database and session (sign-in required, demo account read-only, owner-only access, 50-source / 100k-character / 20 MB / 300-page limits, 502 on backend errors); lib modules with a fake DB / fetch (internal sources never sent, DNS-rebinding guard); pages and panels in jsdom with a fake `fetch` (Ideas studio: search, draft, history, deep links; Source library: upload, link, note, permission, delete; sign-in and account forms) | see cross-component below |
 
 ### Why some components have no integration or system tests
 
@@ -83,7 +84,7 @@ components are batch jobs or offline tools, so their place in the system is cove
 | Collector | System | a batch job whose real flow calls arXiv, GitHub, Hugging Face, Hacker News and Bluesky; doing that in CI would be flaky (rate limits, changing sites), need tokens and touch the sites' terms of use | Isolation: full CLI cycle against a fake API; Integration: freeze / clean / export / check on a real store |
 | Crawler | System | an offline MS2 tool run by hand; its only external dependency is the Bluesky API | Integration: backfill -> snapshot files -> check_snapshot; crawler -> ingest hand-off |
 | Ingest / retrieve | System | batch containers that exit when done, not services | the draft chain runs the real `ingest.py` into a real Chroma server read by the real ML API |
-| Frontend | Integration, System | page tests need a browser (Playwright), Google sign-in and a database; the app's database is the shared production one, which CI must not touch | the cross-component tests run the web app's real clients and contracts against the real APIs; browser end-to-end tests are planned for MS5 |
+| Frontend | Integration, System | a real end-to-end run needs a browser (Playwright), Google sign-in and a database; the app's database is the shared production one, which CI must not touch | pages are rendered in jsdom and driven like a user, with the database, session and backends faked (Isolation); the cross-component tests run the web app's real clients against the real APIs; browser end-to-end tests are planned for MS5 |
 
 ### Components connected: cross-component integration tests
 
@@ -145,20 +146,18 @@ Line coverage of each component's own code (tests excluded), as of this change. 
 | Collector (`src/collect/collect`) | 59 | 93 % | 50 % |
 | Crawler (`src/crawl`) | 33 | 90 % | 50 % |
 | Ingest / retrieve (`src/ingest`, `src/retrieve`) | 24 | 96 % | 50 % |
-| Frontend (`src/frontend/src`) | 68 (92 with `it.each` rows) | 24 % | report only |
+| Frontend (`src/frontend/src`) | 266 (301 with `it.each` rows) | 96 % | 50 % |
 
 Notes:
 - System and cross-component tests run the services in separate processes, so coverage.py does not count their lines;
   the numbers above come from unit, isolation and integration tests.
-- Frontend: the tested code is `src/lib/` (contracts, paper links, PDF text, source limits: 77-100 %). Pages and React
-  components have no tests yet. MS4 does not require a frontend threshold.
+- Frontend: every API route, lib module, page and component has tests (most files 100 % of lines). Test helpers in
+  `src/frontend/src/test/` (a fake Drizzle database, a server-component renderer) are excluded from coverage.
 - The trend model's skipped test compiles the Vertex AI pipeline and runs only when the optional `pipeline`
   dependency group (kfp) is installed.
 
-## Known gaps (next steps for MS5, target 70 %)
+## Known gaps (next steps for MS5)
 
-- Frontend: component tests for the Ideas page and the Draft studio; the server-side fetch with its DNS-rebinding
-  guard in `paper-link.ts`; the 413 (too many pages) and 422 (scanned PDF) paths in `pdf-text.ts`.
 - Collector: the GitHub 403 rate-limit wait (`x-ratelimit-reset`) is not tested.
 - Collector -> trend model: the trend model's tests build data versions with their own helper (`tests/helpers.py`);
   no test feeds a version frozen by the real collector into `trends features` yet.

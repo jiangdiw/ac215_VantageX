@@ -1,5 +1,6 @@
-# CI for the Next.js web app (src/frontend): ESLint, vitest with coverage, production build, container build.
-# No database or API keys are needed: the tests are pure functions and the build prerenders without a DB.
+# CI for the Next.js web app (src/frontend): ESLint, test labels, vitest with coverage (>= 50 %), production build,
+# container build. No database or API keys are needed: the database, session and backends are faked in the tests,
+# and the build prerenders without a DB.
 name: Frontend
 
 on:
@@ -51,9 +52,9 @@ jobs:
       # Every test's comment must start with "<Type> test: <one sentence>" (see docs/testing.md).
       - name: Test labels
         run: python3 ../../scripts/check_test_labels.py src
-      # Runs the tests with v8 coverage. No threshold (MS4's 50 % rule is for API/backend code); the numbers
-      # go to the run summary and the HTML report is uploaded so frontend gaps stay visible.
-      - name: Unit tests with coverage (vitest)
+      # Runs the tests with v8 coverage; fails below 50 % of lines (thresholds in vitest.config.ts). The numbers
+      # go to the run summary and the HTML report is uploaded.
+      - name: Tests with coverage (vitest, fails below 50 %)
         run: npm run test:coverage
       - name: Coverage summary
         if: always()

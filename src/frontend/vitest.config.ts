@@ -10,16 +10,19 @@ export default defineConfig({
     },
   },
   test: {
+    // Server code runs in "node"; component tests opt into a browser DOM with a `// @vitest-environment jsdom`
+    // comment at the top of the file.
     environment: "node",
-    include: ["src/**/*.test.ts"],
-    // `npm run test:coverage` (used by CI): line coverage of the app code, tests excluded. No threshold:
-    // MS4's 50 % rule applies to the API and backend; this number is reported so frontend gaps stay visible.
+    include: ["src/**/*.test.{ts,tsx}"],
+    // `npm run test:coverage` (used by CI): coverage of the app code, tests and test helpers excluded. CI fails
+    // below 50 % lines, the same rule as the Python components.
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.ts", "src/test/**"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**"],
       reporter: ["text", "html", "json-summary"],
       reportsDirectory: "coverage",
+      thresholds: { lines: 50 },
     },
   },
 });

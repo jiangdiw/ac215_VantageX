@@ -7,7 +7,7 @@ where <Type> is Unit, Isolation, Integration, Integration (cross-component) or S
   - TypeScript (vitest): the comment right above each it(...) / it.each(...) / test(...), either // lines or a /** */
     block, whose first line carries the label.
 
-Usage:  python3 scripts/check_test_labels.py PATH [PATH ...]   (folders are searched for test_*.py and *.test.ts)
+Usage:  python3 scripts/check_test_labels.py PATH [PATH ...]   (folders are searched for test_*.py, *.test.ts, *.test.tsx)
 Exits 1 and lists every test without a label. Standard library only.
 """
 from __future__ import annotations
@@ -23,10 +23,10 @@ TS_TEST = re.compile(r"^\s*(it|test)(\.each\(.*?\))?(\.\w+)?\(")
 
 
 def test_files(paths: list[str]) -> list[Path]:
-    """All Python (test_*.py) and vitest (*.test.ts) test files under the given files/folders, skipping dependencies."""
+    """All Python (test_*.py) and vitest (*.test.ts, *.test.tsx) test files under the given files/folders, skipping dependencies."""
     found: list[Path] = []
     for p in map(Path, paths):
-        candidates = [p] if p.is_file() else [*p.rglob("test_*.py"), *p.rglob("*.test.ts")]
+        candidates = [p] if p.is_file() else [*p.rglob("test_*.py"), *p.rglob("*.test.ts"), *p.rglob("*.test.tsx")]
         found += [f for f in candidates if not SKIP_DIRS & set(f.parts)]
     return sorted(set(found))
 
