@@ -35,6 +35,4 @@ jobs:
       # The crawler is flat modules in src/crawl (no package folder), so measure the folder minus tests/venv.
       coverage-source: .
       coverage-omit: "tests/*,.venv/*"
-      # Report-only for now: coverage is ~40 % (MS2 code). Raise to 50 once the testing task adds tests.
-      fail-under: 0
       docker-images: '[{"name": "crawl", "context": "src/crawl", "file": "src/crawl/Dockerfile"}]'

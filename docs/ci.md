@@ -31,8 +31,8 @@ say which folder, test command and image. A change to the pipeline is made once.
 1. **Lint** (`flake8` 7.1.1, rules in `/.flake8`; ESLint for the frontend). Any reported problem fails the job.
 2. **Tests + coverage.** Tests run under `coverage run`; any failing test fails the job. Then
    `coverage report --fail-under=50` fails the job if line coverage of the component's code (tests excluded) is
-   below 50 % (MS4 requirement). The crawler and ingest/retrieve (MS2 code, ~40 %) report coverage without a
-   threshold until more tests are added; set `fail-under` back to 50 in their workflow files then. The HTML report is uploaded as an artifact named `coverage-<component>`.
+   below 50 % (MS4 requirement). Ingest/retrieve (MS2 code, ~39 %) reports coverage without a threshold until more tests
+   are added; set `fail-under` back to 50 in `pipeline.yml` then. The HTML report is uploaded as an artifact named `coverage-<component>`.
 3. **Docker build**, only after lint and tests pass. Images are built, not pushed (deployment is MS5).
 4. **Smoke test** (trend API): the built container starts, `/` returns 200, and `/health` returns 503
    `"unavailable"` when no scores file is configured, i.e. the API degrades instead of crashing.
@@ -69,8 +69,8 @@ uv run --group dev --with coverage coverage report --show-missing
 | Trend API (`app`) | 95 % |
 | Trend model (`trends`) | 88 % |
 | Collector (`collect`) | 93 % |
-| Crawler | 39 % (report only, threshold off; MS2 code) |
-| Ingest / retrieve | 40 % (report only, threshold off; MS2 code) |
-| Frontend (`src`) | 23 % (report only) |
+| Crawler | 64 % |
+| Ingest / retrieve | 39 % (report only, threshold off; MS2 code) |
+| Frontend (`src`) | 24 % (report only) |
 
 The frontend has no coverage threshold (MS4 applies the 50 % rule to API and backend code). Details per test level: [testing.md](testing.md).

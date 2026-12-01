@@ -33,10 +33,10 @@ the most important user flows.
 |---|---|---|
 | Collector | `src/collect/tests/` | language and topic filters, generic-name rules, retry/backoff, every source adapter against a fake HTTP server |
 | Trend model | `src/trends/tests/` | name candidates, features never read future weeks, labels, training gate, scoring |
-| Crawler | `src/crawl/tests/` | canonical post/account schema, Bluesky adapter, committed JSON schemas match the models |
+| Crawler | `src/crawl/tests/` | canonical post/account schema, Bluesky adapter, paging in `fetch_posts`, snapshot checks, committed JSON schemas match the models |
 | Ingest / retrieve | `tests/test_pipeline.py` | cleaning, labeling, chunking, the knn(x) feature |
 | ML API | `src/api/tests/test_api.py`, `test_main.py` | prompt building (sources cannot break out of their tags), Claude response parsing, Chroma connection retries, drafter selection from env vars |
-| Frontend | `src/frontend/src/lib/*.test.ts` | paper-link rules (arXiv/OpenReview to PDF, private addresses blocked), PDF text extraction, source text limits, API response contracts |
+| Frontend | `src/frontend/src/lib/*.test.ts` | paper-link rules (arXiv/OpenReview to PDF, private addresses blocked), PDF text extraction, source text limits, live Bluesky search errors and result mapping, API response contracts |
 
 ### Integration tests: several parts working together, in one process
 
@@ -99,15 +99,15 @@ Line coverage of each component's own code (tests excluded), as of this change. 
 | Trend API (`src/trend_api/app`) | 20 | 95 % | 50 % |
 | Trend model (`src/trends/trends`) | 32 (+1 skipped) | 88 % | 50 % |
 | Collector (`src/collect/collect`) | 59 | 93 % | 50 % |
-| Crawler (`src/crawl`) | 15 | 39 % | report only |
-| Ingest / retrieve (`src/ingest`, `src/retrieve`) | 12 | 40 % | report only |
-| Frontend (`src/frontend/src`) | 84 | 23 % | report only |
+| Crawler (`src/crawl`) | 29 | 64 % | 50 % |
+| Ingest / retrieve (`src/ingest`, `src/retrieve`) | 12 | 39 % | report only |
+| Frontend (`src/frontend/src`) | 92 | 24 % | report only |
 
 Notes:
 - System tests run the API in a separate process, so coverage.py does not count their lines; the numbers above come
   from unit and integration tests.
-- Crawler and ingest/retrieve are MS2 offline tools; the untested lines are their command-line entry points
-  (`bluesky_crawl.py`, `check_snapshot.py`, `ingest.py`, `retrieve.py`). Their threshold is off until tests are added.
+- Ingest/retrieve are MS2 offline tools; the untested lines are their command-line entry points (`ingest.py`,
+  `retrieve.py`). Its threshold is off until tests are added.
 - Frontend: the tested code is `src/lib/` (contracts, paper links, PDF text, source limits: 77-100 %). Pages and React
   components have no tests yet. MS4 does not require a frontend threshold.
 - The trend model's skipped test compiles the Vertex AI pipeline and runs only when the optional `pipeline`
@@ -117,5 +117,5 @@ Notes:
 
 - Frontend: component tests for the Ideas page and the Draft studio; the server-side fetch with its DNS-rebinding
   guard in `paper-link.ts`; the 413 (too many pages) and 422 (scanned PDF) paths in `pdf-text.ts`.
-- Crawler / ingest / retrieve: tests for the command-line entry points.
+- Ingest / retrieve: tests for the command-line entry points.
 - Collector: the GitHub 403 rate-limit wait (`x-ratelimit-reset`) is not tested.
