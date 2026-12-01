@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down lint test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -13,6 +13,10 @@ down:
 
 test:
 	python3 -m unittest discover -s tests -v
+
+# Python lint, same rules and flake8 version as CI (config in .flake8)
+lint:
+	uvx flake8==7.1.1 src tests
 
 # trend API tests (synthetic trends.json)
 test-trend-api:

@@ -1,0 +1,40 @@
+# CI for the ML API (src/api: retrieval + grounded drafting with Claude).
+# Runs only when the API, the shared lint config or the pipeline definition change, so a change in the
+# collector or the frontend never rebuilds this (large, PyTorch-based) image.
+name: ML API
+
+on:
+  push:
+    paths:
+      - "src/api/**"
+      - ".flake8"
+      - ".github/workflows/api.yml"
+      - ".github/workflows/python-component.yml"
+  pull_request:
+    paths:
+      - "src/api/**"
+      - ".flake8"
+      - ".github/workflows/api.yml"
+      - ".github/workflows/python-component.yml"
+  workflow_dispatch: # "Run workflow" button on the Actions tab
+
+# A newer push to the same branch cancels the older, now outdated run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/python-component.yml
+    with:
+      component: ml-api
+      working-directory: src/api
+      lint-paths: src/api
+      # In-memory Chroma with the stub embedder, mock and fake-Claude drafters: no model download, no API key.
+      test-command: unittest discover -s tests -t .
+      coverage-source: app
+      uv-args: --group dev
+      docker-images: '[{"name": "api", "context": "src/api", "file": "src/api/Dockerfile"}]'

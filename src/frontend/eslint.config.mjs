@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated HTML coverage report (`npm run test:coverage`), not source code.
+    "coverage/**",
   ]),
 ]);
 

@@ -1,0 +1,127 @@
+# Reusable CI pipeline for one Python component (lint -> tests + coverage -> container build).
+#
+# Each component has a small caller workflow (api.yml, collect.yml, ...) that sets the folder, the test
+# command and the Docker image(s), and decides *when* to run through its `paths` filter. Keeping the steps
+# here means every Python component is checked the same way, and a fix to the pipeline is made once.
+#
+# The pipeline fails (red X on the commit / PR) when any of these happens:
+#   - flake8 reports a problem (rules in /.flake8),
+#   - a test fails,
+#   - line coverage of the component's code is below `fail-under` percent (MS4 requires >= 50),
+#   - a Docker image does not build.
+# No secrets are used: tests run on synthetic fixtures with mocked Claude / Bluesky / GCS clients.
+name: Python component (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        description: "Short name shown in the job titles and the coverage summary, e.g. 'ML API'."
+        type: string
+        required: true
+      working-directory:
+        description: "Folder the tests run from (holds pyproject.toml / uv.lock), relative to the repo root."
+        type: string
+        required: true
+      lint-paths:
+        description: "Space-separated paths flake8 checks, relative to the repo root."
+        type: string
+        required: true
+      test-command:
+        description: "Python module + arguments that run the tests, e.g. 'pytest -q' or 'unittest discover -s tests -t .'."
+        type: string
+        required: true
+      coverage-source:
+        description: "Comma-separated code folders/packages measured by coverage (tests are not counted)."
+        type: string
+        required: true
+      coverage-omit:
+        description: "Comma-separated glob patterns excluded from coverage."
+        type: string
+        default: "tests/*,*/tests/*"
+      uv-args:
+        description: "Extra `uv run` arguments, e.g. '--group dev' for the test-only dependencies."
+        type: string
+        default: ""
+      python-version:
+        description: "Python version for the tests (the Dockerfiles use 3.12)."
+        type: string
+        default: "3.12"
+      fail-under:
+        description: "Minimum line coverage in percent; below it the job fails."
+        type: number
+        default: 50
+      docker-images:
+        description: 'JSON list of images to build, e.g. [{"name":"api","context":"src/api","file":"src/api/Dockerfile"}].'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Stage 1 (Prep): static checks. Fast, so style problems are reported within a minute.
+  lint:
+    name: ${{ inputs.component }} / lint (flake8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      # uvx runs a pinned flake8 in a throwaway environment, so the component's own dependencies are not needed.
+      - name: flake8
+        run: uvx flake8==7.1.1 ${{ inputs.lint-paths }}
+
+  # Stage 2 (Taste): unit and integration tests, with line coverage.
+  test:
+    name: ${{ inputs.component }} / tests + coverage
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v4
+      # Caches downloaded wheels between runs, keyed on the component's lock file.
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: ${{ inputs.working-directory }}/uv.lock
+      # `--with coverage` adds coverage.py to the run without changing the component's pyproject.toml.
+      # Tests run under `coverage run` so one command both runs the tests and records which lines ran.
+      - name: Run tests under coverage
+        run: >
+          uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage
+          coverage run --source=${{ inputs.coverage-source }} --omit='${{ inputs.coverage-omit }}'
+          -m ${{ inputs.test-command }}
+      # Writes the per-file table to the job log and to the run's summary page, then fails under the threshold.
+      - name: Coverage report (fails below ${{ inputs.fail-under }}%)
+        run: |
+          uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage report --show-missing
+          {
+            echo "### ${{ inputs.component }}: line coverage"
+            uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage report --format=markdown
+          } >> "$GITHUB_STEP_SUMMARY"
+          uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage html -d htmlcov
+          uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage report --fail-under=${{ inputs.fail-under }} > /dev/null
+      # The HTML report shows line by line what the tests miss; download it from the run page.
+      - name: Upload coverage HTML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ inputs.component }}
+          path: ${{ inputs.working-directory }}/htmlcov
+          if-no-files-found: ignore
+
+  # Stage 3 (Plate): the container still builds after the change. Runs only when lint and tests passed,
+  # so a slow image build is not spent on a change that is already rejected. Images are not pushed (MS5).
+  docker-build:
+    name: ${{ inputs.component }} / docker build (${{ matrix.image.name }})
+    needs: [lint, test]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(inputs.docker-images) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build
+        run: docker build -t "vantagex-${{ matrix.image.name }}:${{ github.sha }}" -f "${{ matrix.image.file }}" "${{ matrix.image.context }}"

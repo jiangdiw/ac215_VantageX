@@ -1,0 +1,41 @@
+# CI for the trend model (src/trends: features, training, scoring of lasting-vs-spike trends).
+name: Trend model
+
+on:
+  push:
+    paths:
+      - "src/trends/**"
+      # The trend image copies the collector's cleaning rules (see src/trends/Dockerfile).
+      - "src/collect/collect/**"
+      - ".flake8"
+      - ".github/workflows/trends.yml"
+      - ".github/workflows/python-component.yml"
+  pull_request:
+    paths:
+      - "src/trends/**"
+      - "src/collect/collect/**"
+      - ".flake8"
+      - ".github/workflows/trends.yml"
+      - ".github/workflows/python-component.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/python-component.yml
+    with:
+      component: trend-model
+      working-directory: src/trends
+      lint-paths: src/trends
+      # Synthetic data versions only (tests/helpers.py); training runs on a tiny generated corpus.
+      test-command: pytest -q
+      coverage-source: trends
+      uv-args: --group dev
+      # Build context is src/ because the image also copies src/collect/collect.
+      docker-images: '[{"name": "trends", "context": "src", "file": "src/trends/Dockerfile"}]'

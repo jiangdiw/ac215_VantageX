@@ -1,0 +1,66 @@
+# CI for the trend API (src/trend_api: serves the trend model's scores, trends.json, over HTTP).
+name: Trend API
+
+on:
+  push:
+    paths:
+      - "src/trend_api/**"
+      - ".flake8"
+      - ".github/workflows/trend-api.yml"
+      - ".github/workflows/python-component.yml"
+  pull_request:
+    paths:
+      - "src/trend_api/**"
+      - ".flake8"
+      - ".github/workflows/trend-api.yml"
+      - ".github/workflows/python-component.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/python-component.yml
+    with:
+      component: trend-api
+      working-directory: src/trend_api
+      lint-paths: src/trend_api
+      # FastAPI TestClient against a synthetic trends.json.
+      test-command: pytest -q
+      coverage-source: app
+      uv-args: --group dev
+      docker-images: '[{"name": "trend-api", "context": "src/trend_api", "file": "src/trend_api/Dockerfile"}]'
+
+  # Smoke test of the real container: it starts, answers HTTP, and degrades cleanly when the scores file is
+  # missing (/health returns 503 "unavailable" instead of crashing). Runs after lint, tests and build passed.
+  smoke:
+    name: trend-api / container smoke test
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the container (no TRENDS_JSON on purpose)
+        run: |
+          docker build -t vantagex-trend-api:smoke src/trend_api
+          docker run -d --name trend-api -p 8080:8080 vantagex-trend-api:smoke
+      - name: Wait until the server answers (up to 30 s)
+        run: |
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/ && exit 0
+            sleep 1
+          done
+          docker logs trend-api
+          exit 1
+      - name: "Check: / returns 200, /health returns 503 'unavailable'"
+        run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)" = "200"
+          test "$(curl -s -o /tmp/health.json -w '%{http_code}' http://localhost:8080/health)" = "503"
+          grep -q '"status":"unavailable"' /tmp/health.json
+      - name: Container logs
+        if: always()
+        run: docker logs trend-api || true

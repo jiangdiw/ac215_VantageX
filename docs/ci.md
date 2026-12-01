@@ -1,0 +1,76 @@
+# Continuous integration (GitHub Actions)
+
+Every push (any branch) and every pull request runs the checks for the components it touches. Results show as a
+green check or red X on the commit and the PR; each run's summary page has a coverage table per component.
+What the tests cover and how they are organized: [testing.md](testing.md).
+
+## Workflows
+
+| Workflow file | Component | Runs when these paths change | Jobs |
+|---|---|---|---|
+| `api.yml` | ML API (`src/api`) | `src/api/**` | flake8, unittest + coverage, docker build |
+| `trend-api.yml` | Trend API (`src/trend_api`) | `src/trend_api/**` | flake8, pytest + coverage, docker build, container smoke test |
+| `trends.yml` | Trend model (`src/trends`) | `src/trends/**`, `src/collect/collect/**` (copied into the image) | flake8, pytest + coverage, docker build |
+| `collect.yml` | Collector (`src/collect`) | `src/collect/**` | flake8, unittest + coverage, docker build |
+| `crawl.yml` | Bluesky crawler (`src/crawl`) | `src/crawl/**` | flake8, unittest + coverage, docker build |
+| `pipeline.yml` | Ingest / retrieve (`src/ingest`, `src/retrieve`, `tests/`) | those folders | flake8, unittest + coverage, docker build (2 images) |
+| `frontend.yml` | Web app (`src/frontend`) | `src/frontend/**`, `data/sample/materials/**` | ESLint, vitest + coverage (report only), `next build`, docker build |
+| `python-component.yml` | (shared) | called by the Python workflows above | the lint / test / build steps themselves |
+
+Every Python workflow also runs when `.flake8` or `python-component.yml` changes, because those change its checks.
+All workflows have a **Run workflow** button on the Actions tab (`workflow_dispatch`).
+
+**Why path filters:** a change in the collector does not rebuild the ML API image (PyTorch, several minutes) or the
+frontend. Each component is tested on its own, the way it is deployed on its own.
+
+**Why one shared Python workflow:** the five Python components are checked with the same steps; the caller files only
+say which folder, test command and image. A change to the pipeline is made once.
+
+## Stages and what fails the pipeline
+
+1. **Lint** (`flake8` 7.1.1, rules in `/.flake8`; ESLint for the frontend). Any reported problem fails the job.
+2. **Tests + coverage.** Tests run under `coverage run`; any failing test fails the job. Then
+   `coverage report --fail-under=50` fails the job if line coverage of the component's code (tests excluded) is
+   below 50 % (MS4 requirement). The crawler and ingest/retrieve (MS2 code, ~40 %) report coverage without a
+   threshold until more tests are added; set `fail-under` back to 50 in their workflow files then. The HTML report is uploaded as an artifact named `coverage-<component>`.
+3. **Docker build**, only after lint and tests pass. Images are built, not pushed (deployment is MS5).
+4. **Smoke test** (trend API): the built container starts, `/` returns 200, and `/health` returns 503
+   `"unavailable"` when no scores file is configured, i.e. the API degrades instead of crashing.
+
+A newer push to the same branch cancels the older run (`concurrency`).
+
+## Secrets
+
+None. Tests use synthetic fixtures and fake clients for Claude, Bluesky, GitHub and GCS; the frontend tests are pure
+functions and `next build` needs no database. Nothing in CI can reach the shared Cloud SQL database.
+
+## Reproduce locally
+
+```bash
+make lint                 # flake8, same version and rules as CI
+make test-api             # or test-trend-api, test-trends, test-collect, test-crawl, test
+make frontend-test        # vitest + ESLint
+make frontend-build
+```
+
+Coverage for one component, as CI computes it (example: ML API):
+
+```bash
+cd src/api
+uv run --group dev --with coverage coverage run --source=app -m unittest discover -s tests -t .
+uv run --group dev --with coverage coverage report --show-missing
+```
+
+## Coverage (line coverage, tests excluded)
+
+| Component | Coverage |
+|---|---|
+| ML API (`app`) | 93 % |
+| Trend API (`app`) | 95 % |
+| Trend model (`trends`) | 88 % |
+| Collector (`collect`) | 93 % |
+| Crawler | 39 % (report only, threshold off; MS2 code) |
+| Ingest / retrieve | 40 % (report only, threshold off; MS2 code) |
+| Frontend (`src`) | 23 % (report only) |
+
+The frontend has no coverage threshold (MS4 applies the 50 % rule to API and backend code). Details per test level: [testing.md](testing.md).

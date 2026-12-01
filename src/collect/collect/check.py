@@ -1,7 +1,7 @@
 """Health checks: is each source fresh, did the last runs succeed, is the backfill complete, is a recent freeze there?"""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
 from . import common, config
