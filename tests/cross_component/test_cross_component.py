@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -123,10 +124,19 @@ def skip_or_fail_without_node(test: unittest.TestCase) -> None:
         test.skipTest(reason)
 
 
+ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def run_frontend_test(env: dict[str, str]) -> subprocess.CompletedProcess:
-    """Run the frontend half (cross-component.test.ts) with vitest, passing service URLs and expected values as env vars."""
-    return subprocess.run(["npx", "vitest", "run", FRONTEND_TEST], cwd=FRONTEND, env={**os.environ, **env},
-                          capture_output=True, text=True, timeout=300)
+    """Run the frontend half (cross-component.test.ts) with vitest, passing service URLs and expected values as env vars.
+
+    Color codes are switched off and stripped from the output (vitest colors its summary on CI runners), so the
+    caller can match lines such as "Tests  2 passed".
+    """
+    result = subprocess.run(["npx", "vitest", "run", FRONTEND_TEST], cwd=FRONTEND,
+                            env={**os.environ, "NO_COLOR": "1", **env}, capture_output=True, text=True, timeout=300)
+    result.stdout = ANSI_COLOR.sub("", result.stdout)
+    return result
 
 
 # ---------------------------------------------------------------- trend chain ----------------------------------------
