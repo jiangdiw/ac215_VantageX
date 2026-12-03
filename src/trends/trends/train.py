@@ -247,8 +247,15 @@ def gate_check(real: dict, null: dict | None, best: str, p: TrainParams) -> dict
 
 # --- tracking -------------------------------------------------------------------------------------------------
 
+class TrackingUnavailable(RuntimeError):
+    """Tracking was asked for (no --no-track) but cannot work at all: the wandb package is not installed."""
+
+
 class Tracker:
-    """Weights & Biases when available; offline mode when no API key is set; no-op when disabled."""
+    """Weights & Biases run for one training: no-op when disabled (--no-track); offline mode when no API key is set
+    (local runs, synced later with `wandb sync`); raises TrackingUnavailable when tracking is on but wandb is missing,
+    so a model is never trained and published without its experiment record. On Vertex AI the key comes from
+    Secret Manager (cloud.load_wandb_key), so cloud runs log online."""
 
     def __init__(self, enabled: bool, project: str, config: dict, tags: list[str], log=print):
         self.run = None
@@ -256,9 +263,11 @@ class Tracker:
             return
         try:
             import wandb
-        except ImportError:
-            log("wandb not installed: tracking skipped (uv sync --extra track)")
-            return
+        except ImportError as exc:
+            raise TrackingUnavailable(
+                "W&B tracking is on but the wandb package is not installed. Install it with "
+                "`uv sync --extra track` (the trends image already has it), or pass --no-track to train without tracking."
+            ) from exc
         mode = os.environ.get("WANDB_MODE") or ("online" if os.environ.get("WANDB_API_KEY") else "offline")
         self.wandb = wandb
         self.run = wandb.init(project=project, entity=os.environ.get("WANDB_ENTITY") or None, config=config,

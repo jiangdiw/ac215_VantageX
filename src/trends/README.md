@@ -50,7 +50,7 @@ make test-trends                                 # synthetic tests, incl. "featu
 make trends-categorize SNAPSHOT=20261102        # optional, ~17 min on an M4 Max: name categories from a local LLM
 ```
 
-W&B: put `WANDB_API_KEY` (and `WANDB_ENTITY` for a team) in your shell or the git-ignored `.env`; without a key the run is recorded offline under `outputs/wandb/` and can be uploaded later with `wandb sync outputs/wandb/wandb/offline-run-*`. `--no-track` turns tracking off. `make trends-train` exits with status 3 when the gate fails, so a pipeline can stop there.
+W&B: put `WANDB_API_KEY` (and `WANDB_ENTITY` for a team) in your shell or the git-ignored `.env`; without a key the run is recorded offline under `outputs/wandb/` and can be uploaded later with `wandb sync outputs/wandb/wandb/offline-run-*`. `--no-track` turns tracking off. With tracking on, the `wandb` package is required: if it is missing, `train` stops with an error before training (install it with `uv sync --extra track`, which `make trends-train` and the trends image already do), so no model is published without its experiment record. `make trends-train` exits with status 3 when the gate fails, so a pipeline can stop there.
 
 Settings (`trends/config.py`, `trends/train.py: TrainParams`) can be overridden, e.g. `make trends-features SNAPSHOT=20261102 ARGS="--top-k 50"` or `make trends-train SNAPSHOT=20261102 ARGS="--feature-set all"`. Every setting, the data version, the cleaning applied, row counts per filter step and the git commit are written to `data_card.json` and `metrics.json`.
 
