@@ -13,6 +13,7 @@ NS = ('xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spe
 
 
 def atom(ids, total, error=False):
+    """Build an arXiv Atom feed (bytes) with one entry per id and the given totalResults, or arXiv's error entry."""
     entries = "".join(
         f'<entry><id>http://arxiv.org/abs/{i}v2</id><title> Title\n {i} </title><summary>Sum {i}</summary>'
         f'<published>2026-10-01T12:00:00Z</published><updated>2026-10-02T12:00:00Z</updated>'
@@ -46,6 +47,7 @@ class ArxivTests(HttpTestCase):
         Why: guards against losing pages and against an off-by-one day that double-counts papers in adjacent windows.
         """
         def handler(url, params, *_):
+            """Fake arXiv API: 450 results served in pages of PAGE_SIZE, starting at params['start']."""
             start = params["start"]
             n = min(arxiv.PAGE_SIZE, 450 - start)
             return ok(atom([f"2610.{start + k:05d}" for k in range(n)], 450))
@@ -79,6 +81,7 @@ class HackerNewsTests(HttpTestCase):
         Why: Algolia silently truncates at 1000 hits, and non-AI stories ("Gardening tips") must not enter the data.
         """
         def handler(url, params, *_):
+            """Fake Algolia API: reports 1500 hits for ranges over 12 h; smaller ranges get one AI and one non-AI story."""
             parts = params["numericFilters"].split(",")
             a = int(parts[0].split(">=")[1]); b = int(parts[1].split("<")[1])
             hits = [] if b - a > 43200 else [
@@ -104,6 +107,7 @@ class GitHubTests(HttpTestCase):
 
     @staticmethod
     def repo(n):
+        """Build a fake GitHub search result repo `o/r<n>` with n stars."""
         return {"full_name": f"o/r{n}", "html_url": f"https://github.com/o/r{n}", "description": "d",
                 "created_at": "2026-10-01T00:00:00Z", "pushed_at": "2026-10-02T00:00:00Z", "topics": ["llm"],
                 "stargazers_count": n, "forks_count": 1, "open_issues_count": 0, "language": "Python"}
@@ -114,6 +118,7 @@ class GitHubTests(HttpTestCase):
         Why: the search API returns at most 1000 results per query, so big windows would lose repos.
         """
         def handler(url, params, *_):
+            """Fake GitHub search: 1500 hits for windows of 3+ days; smaller windows page 100 then 50 repos."""
             rng = params["q"].split("created:")[1]
             a, b = rng.split("..")
             from datetime import datetime
@@ -156,9 +161,11 @@ class HuggingFaceTests(HttpTestCase):
 
     @staticmethod
     def row(i, created, likes=5, downloads=0):
+        """Build a fake Hugging Face listing row `org/m<i>` with the given creation time, likes and downloads."""
         return {"id": f"org/m{i}", "createdAt": created, "likes": likes, "downloads": downloads, "tags": ["x"], "pipeline_tag": "text-generation"}
 
     def handler(self, url, params, *_):
+        """Fake Hub listing: first page (with params) has m1, m2 and a next link; the second page has m3 and old m4."""
         if params:  # first page
             return ok([self.row(1, "2026-10-30T10:00:00Z"), self.row(2, "2026-10-29T10:00:00Z", likes=0, downloads=0)],
                       {"link": '<https://huggingface.co/api/models?cursor=abc>; rel="next"'})
@@ -191,6 +198,7 @@ class HuggingFaceTests(HttpTestCase):
         Why: the Hub API may reject expand; the collector should degrade gracefully instead of failing the chunk.
         """
         def handler(url, params, *_):
+            """Fake Hub listing: HTTP 400 when expand[] is requested, otherwise one row."""
             if "expand[]" in params:
                 return common.HttpError(400, url)
             return ok([self.row(1, "2026-10-30T10:00:00Z")])
@@ -234,6 +242,7 @@ class BlueskyTests(HttpTestCase):
 
     @staticmethod
     def post(n, reply=False):
+        """Build a raw Bluesky search post number n (optionally a reply) by author 'someone.bsky.social'."""
         rec = {"text": f"post {n} about LLMs", "createdAt": "2026-10-30T10:00:00.000Z", "langs": ["en"]}
         if reply:
             rec["reply"] = {"parent": {}}
@@ -274,6 +283,7 @@ class BlueskyTests(HttpTestCase):
         page.
         """
         def handler(url, params, *_):
+            """Fake Bluesky search: posts 1 and 2 with cursor 'c2', then post 3 and no cursor."""
             if params.get("cursor") == "c2":
                 return ok({"posts": [self.post(3)]})
             return ok({"posts": [self.post(1), self.post(2)], "cursor": "c2"})
@@ -313,6 +323,7 @@ class BlueskyTests(HttpTestCase):
         losing the whole day.
         """
         def handler(url, params, *_):
+            """Fake Bluesky search: HTTP 502 for the whole-day window, one post for any smaller window."""
             if params["since"] == "2026-10-30T00:00:00Z" and params["until"] == "2026-10-31T00:00:00Z":
                 return common.HttpError(502, url)  # the whole-day request always fails
             return ok({"posts": [self.post(int(params["since"][11:13]) + 1)]})
@@ -336,6 +347,7 @@ class BlueskyTests(HttpTestCase):
         to retry.
         """
         def handler(url, params, *_):
+            """Fake Bluesky search: HTTP 502 for the whole day and for the slice starting 12:00, one post otherwise."""
             hour = int(params["since"][11:13])
             whole_day = params["until"] == "2026-10-31T00:00:00Z" and hour == 0
             if whole_day or params["since"] == "2026-10-30T12:00:00Z":  # a broken sliver starting at 12:00
@@ -393,6 +405,7 @@ class BlueskyTests(HttpTestCase):
         tokens = iter(["t1", "t2"])
         seen = []
         def handler(url, params, headers, method, body):
+            """Fake Bluesky API: createSession issues t1 then t2; searches with t1 get 400 (expired), with t2 one post."""
             if url.endswith("createSession"):
                 self.assertEqual(body["identifier"], "me.bsky.social")
                 return ok({"accessJwt": next(tokens)})

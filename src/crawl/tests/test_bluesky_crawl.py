@@ -39,6 +39,7 @@ def run(pages, cap=100, pages_out=None):
     calls = []
 
     def fake_get_json(path, params):
+        """Fake get_json: records the request and returns the next canned page."""
         calls.append((path, dict(params)))
         return responses.pop(0)
 

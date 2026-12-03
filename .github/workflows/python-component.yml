@@ -73,6 +73,9 @@ jobs:
       # Every test's docstring must start with "<Type> test: <one sentence>" (Unit / Isolation / Integration / System).
       - name: Test labels
         run: python3 scripts/check_test_labels.py ${{ inputs.lint-paths }}
+      # docs/test_catalog.md lists every test; it is generated from the tests and must be regenerated when they change.
+      - name: Test catalog is up to date
+        run: python3 scripts/test_catalog.py --check
 
   # Stage 2 (Taste): unit and integration tests, with line coverage.
   test:

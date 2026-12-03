@@ -7,6 +7,7 @@ from collect.storage import LocalStore
 
 
 def post(item_id, text, query="llm", langs=None, source="bluesky", observed="2026-11-01T03:00:00Z"):
+    """Build a Bluesky-style post item with the given id, text, query, language tags, source and observed time."""
     return common.make_item(source=source, kind="post", item_id=item_id, title="", text=text, url="u",
                             created_at="2026-10-30T00:00:00Z", observed_at=observed, metrics={"likes": 1},
                             extra={"langs": langs} if langs else {}, query=query)
@@ -78,6 +79,7 @@ class RelevanceTests(unittest.TestCase):
 class FilteredFreezeTests(unittest.TestCase):
     """Integration tests of freeze.freeze with cleaning on/off (real clean + LocalStore): which rows are frozen and what the manifest records."""
     def setUp(self):
+        """A temp LocalStore with Bluesky backfill/daily posts (English, Spanish, off-topic, bare link) and a German HN story."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = LocalStore(self.tmp.name)
@@ -95,6 +97,7 @@ class FilteredFreezeTests(unittest.TestCase):
                              url="u", created_at="2026-10-01T00:00:00Z", observed_at="2026-11-01T00:00:00Z", query="llm")])
 
     def rows(self, snap, name="bluesky"):
+        """Return the frozen rows of one source in snapshot `snap`, keyed by item_id."""
         return {r["item_id"]: r for r in self.store.iter_jsonl_gz(f"frozen/{snap}/{name}.jsonl.gz")}
 
     def test_filtered_version_drops_rows_and_their_history(self):

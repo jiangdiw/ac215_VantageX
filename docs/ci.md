@@ -8,13 +8,13 @@ What the tests cover and how they are organized: [testing.md](testing.md).
 
 | Workflow file | Component | Runs when these paths change | Jobs |
 |---|---|---|---|
-| `api.yml` | ML API (`src/api`) | `src/api/**` | flake8, unittest + coverage, docker build |
-| `trend-api.yml` | Trend API (`src/trend_api`) | `src/trend_api/**` | flake8, pytest + coverage, docker build, container smoke test |
-| `trends.yml` | Trend model (`src/trends`) | `src/trends/**`, `src/collect/collect/**` (copied into the image) | flake8, pytest + coverage, docker build |
-| `collect.yml` | Collector (`src/collect`) | `src/collect/**` | flake8, unittest + coverage, docker build |
-| `crawl.yml` | Bluesky crawler (`src/crawl`) | `src/crawl/**` | flake8, unittest + coverage, docker build |
-| `pipeline.yml` | Ingest / retrieve (`src/ingest`, `src/retrieve`, `tests/`) | those folders | flake8, unittest + coverage, docker build (2 images) |
-| `frontend.yml` | Web app (`src/frontend`) | `src/frontend/**`, `data/sample/materials/**` | ESLint, test labels, vitest + coverage (fails below 50 %), `next build`, docker build |
+| `api.yml` | ML API (`src/api`) | `src/api/**` | flake8 + test label/catalog checks, unittest + coverage, docker build |
+| `trend-api.yml` | Trend API (`src/trend_api`) | `src/trend_api/**` | flake8 + test label/catalog checks, pytest + coverage, docker build, container smoke test |
+| `trends.yml` | Trend model (`src/trends`) | `src/trends/**`, `src/collect/collect/**` (copied into the image) | flake8 + test label/catalog checks, pytest + coverage, docker build |
+| `collect.yml` | Collector (`src/collect`) | `src/collect/**` | flake8 + test label/catalog checks, unittest + coverage, docker build |
+| `crawl.yml` | Bluesky crawler (`src/crawl`) | `src/crawl/**`, `src/ingest/pipeline.py` | flake8 + test label/catalog checks, unittest + coverage, docker build |
+| `pipeline.yml` | Ingest / retrieve (`src/ingest`, `src/retrieve`, `tests/`) | those folders | flake8 + test label/catalog checks, unittest + coverage, docker build (2 images) |
+| `frontend.yml` | Web app (`src/frontend`) | `src/frontend/**`, `data/sample/materials/**` | ESLint, test label/catalog checks, vitest + coverage (fails below 50 %), `next build`, docker build |
 | `cross-component.yml` | Trend chain + draft chain (`tests/cross_component/`) | any component on either chain, `data/sample/**` | real components connected: trend model -> trend API -> web app client; ingest -> Chroma -> ML API -> web app clients |
 | `python-component.yml` | (shared) | called by the Python workflows above | the lint / test / build steps themselves |
 
@@ -24,13 +24,14 @@ All workflows have a **Run workflow** button on the Actions tab (`workflow_dispa
 **Why path filters:** a change in the collector does not rebuild the ML API image (PyTorch, several minutes) or the
 frontend. Each component is tested on its own, the way it is deployed on its own.
 
-**Why one shared Python workflow:** the five Python components are checked with the same steps; the caller files only
+**Why one shared Python workflow:** the six Python components are checked with the same steps; the caller files only
 say which folder, test command and image. A change to the pipeline is made once.
 
 ## Stages and what fails the pipeline
 
-1. **Lint** (`flake8` 7.1.1, rules in `/.flake8`; ESLint for the frontend) and the **test label check**
-   (`scripts/check_test_labels.py`: every test starts with "<Type> test: <one sentence>"). Any problem fails the job.
+1. **Lint** (`flake8` 7.1.1, rules in `/.flake8`; ESLint for the frontend), the **test label check**
+   (`scripts/check_test_labels.py`: every test starts with "<Type> test: <one sentence>") and the **test catalog check**
+   (`scripts/test_catalog.py --check`: `docs/test_catalog.md` matches the tests). Any problem fails the job.
 2. **Tests + coverage.** Tests run under `coverage run`; any failing test fails the job. Then
    `coverage report --fail-under=50` fails the job if line coverage of the component's code (tests excluded) is
    below 50 % (MS4 requirement). The HTML report is uploaded as an artifact named `coverage-<component>`.
@@ -66,11 +67,11 @@ uv run --group dev --with coverage coverage report --show-missing
 
 | Component | Coverage |
 |---|---|
-| ML API (`app`) | 93 % |
-| Trend API (`app`) | 95 % |
-| Trend model (`trends`) | 88 % |
-| Collector (`collect`) | 93 % |
-| Crawler | 90 % |
+| ML API (`app`) | 96 % |
+| Trend API (`app`) | 99 % |
+| Trend model (`trends`) | 94 % |
+| Collector (`collect`) | 96 % |
+| Crawler | 96 % |
 | Ingest / retrieve | 96 % |
 | Frontend (`src`) | 96 % |
 

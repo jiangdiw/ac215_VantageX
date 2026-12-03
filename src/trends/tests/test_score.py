@@ -12,6 +12,7 @@ from .test_train import synthetic_candidates, write_features
 
 
 def features_with_counts(folder, cands):
+    """Like write_features, but also adds null_test/week count to the data card and writes a weekly_counts.parquet for 50 names."""
     write_features(folder, cands)
     card = json.loads((folder / "data_card.json").read_text())
     card.update({"null_test": False, "weeks": {"first": "2025-11-03", "last": "2026-10-26", "n": 52}})
@@ -25,6 +26,7 @@ def features_with_counts(folder, cands):
 
 @pytest.fixture()
 def trained(tmp_path):
+    """Fixture: runs the real train.run on synthetic features and a null set; returns (features folder, model folder, candidates)."""
     rng = np.random.default_rng(0)
     cands = synthetic_candidates(rng, signal=True)
     feats = features_with_counts(tmp_path / "features", cands)

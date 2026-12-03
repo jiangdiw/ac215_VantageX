@@ -29,6 +29,7 @@ def synthetic_candidates(rng, signal: bool, n_per_week: int = 40) -> pd.DataFram
 
 
 def write_features(folder, cands):
+    """Write `cands` as candidates.parquet plus a minimal data_card.json into `folder`, like the features step; returns the folder."""
     folder.mkdir(parents=True)
     cands.to_parquet(folder / "candidates.parquet", index=False)
     card = {"data_version": "test0001", "features_version": "features.v2", "cleaning": {"applied_here": "clean.v1"},

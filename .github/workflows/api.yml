@@ -11,6 +11,7 @@ on:
       - ".github/workflows/api.yml"
       - ".github/workflows/python-component.yml"
       - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
   pull_request:
     paths:
       - "src/api/**"
@@ -18,6 +19,7 @@ on:
       - ".github/workflows/api.yml"
       - ".github/workflows/python-component.yml"
       - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
   workflow_dispatch: # "Run workflow" button on the Actions tab
 
 # A newer push to the same branch cancels the older, now outdated run.

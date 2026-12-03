@@ -18,6 +18,7 @@ PARAMS = Params(n_weeks=N_WEEKS, min_total_docs=5, top_k=5, min_obs=3, label_ski
 
 @pytest.fixture()
 def version(tmp_path):
+    """Fixture: a synthetic data version (manifest + per-source jsonl.gz) built from the seeded `story` rows."""
     return write_version(tmp_path / "v", story(random.Random(0)))
 
 

@@ -11,6 +11,7 @@ AUTHOR = {"did": "did:plc:abc123", "handle": "researcher.bsky.social", "displayN
 
 def item(text="LLM evals are hard", embed=None, reason=None, reply=None, facets=None, langs=None,
          created="2026-07-01T10:00:00.000Z"):
+    """A getAuthorFeed-style feed item for one fixed post; optional args add embed, reason, reply, facets and langs."""
     record = {"$type": "app.bsky.feed.post", "text": text, "createdAt": created}
     if facets:
         record["facets"] = facets
@@ -41,6 +42,7 @@ class AdapterTests(unittest.TestCase):
     """Unit tests for the Bluesky adapter: API feed items to post.v2 records."""
 
     def adapt(self, it, profile=PROFILE):
+        """Call bsky.adapt on `it` with fixed observed time, endpoint, window and cap; returns the post.v2 record."""
         return bsky.adapt(it, observed_at=OBSERVED, endpoint="https://public.api.bsky.app/x",
                           window_start="2026-06-28", window_end="2026-10-29", cap=200, profile=profile)
 

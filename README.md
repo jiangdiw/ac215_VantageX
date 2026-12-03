@@ -118,6 +118,7 @@ make run                    # build, start Chroma, ingest sample data, print the
 | `make test` | Run every Python component's tests |
 | `make test-ingest-retrieve` | Run the ingest / retrieve container tests |
 | `make lint` | flake8 on all Python code (same rules as CI; see [docs/ci.md](docs/ci.md)) |
+| `make test-catalog` | Regenerate [docs/test_catalog.md](docs/test_catalog.md), the list of every test (file, type, what it does) |
 | — | Test levels, tools and coverage: [docs/testing.md](docs/testing.md) |
 | `make test-crawl` | Run crawl schema and adapter tests (uses uv) |
 | `make test-api` | Run ML API tests (in-memory Chroma, mock drafter) |

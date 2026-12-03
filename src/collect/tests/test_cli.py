@@ -12,9 +12,11 @@ class CliEndToEnd(HttpTestCase):
     """Isolation test of backfill -> daily -> freeze -> export through cli.main with a fake Hacker News, plus a Unit test of the parser."""
 
     def setUp(self):
+        """A fake Hacker News API and a fresh temp store directory for each CLI test."""
         super().setUp()
 
         def handler(url, params, *_):
+            """Fake Hacker News (Algolia) API: one AI story per request, its id taken from the window start."""
             lo = int(params["numericFilters"].split(",")[0].split(">=")[1])
             return ok({"nbHits": 1, "hits": [{"objectID": str(lo), "title": "New LLM release", "url": "http://x",
                                                "created_at_i": lo + 60, "points": 40, "num_comments": 2}]})
@@ -23,9 +25,11 @@ class CliEndToEnd(HttpTestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def calls(self):
+        """Return the (url, params) calls made to the fake Hacker News API so far."""
         return self.fake.calls
 
     def run_cli(self, *argv):
+        """Run cli.main with the temp store plus `argv`, capturing stdout; return (exit code, printed text)."""
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = cli.main(["--store", self.tmp.name, *argv])
