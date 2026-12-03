@@ -37,7 +37,9 @@ permissions:
 jobs:
   e2e:
     name: e2e / Playwright in Chromium
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.52 cannot install Chromium's system packages on newer Ubuntu releases (ubuntu-latest is
+    # 26.04); 24.04 is also the base of the Playwright image the suite was verified in locally.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       # A fresh, empty database for this run only; the tests create users, sources and draft runs in it.
