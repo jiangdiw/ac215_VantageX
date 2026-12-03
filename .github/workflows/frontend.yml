@@ -11,12 +11,14 @@ on:
       - "data/sample/materials/**"
       - ".github/workflows/frontend.yml"
       - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
   pull_request:
     paths:
       - "src/frontend/**"
       - "data/sample/materials/**"
       - ".github/workflows/frontend.yml"
       - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
   workflow_dispatch:
 
 concurrency:
@@ -52,6 +54,8 @@ jobs:
       # Every test's comment must start with "<Type> test: <one sentence>" (see docs/testing.md).
       - name: Test labels
         run: python3 ../../scripts/check_test_labels.py src
+      - name: Test catalog is up to date
+        run: python3 ../../scripts/test_catalog.py --check
       # Runs the tests with v8 coverage; fails below 50 % of lines (thresholds in vitest.config.ts). The numbers
       # go to the run summary and the HTML report is uploaded.
       - name: Tests with coverage (vitest, fails below 50 %)

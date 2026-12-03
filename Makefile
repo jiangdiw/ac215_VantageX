@@ -1,4 +1,4 @@
-.PHONY: run up down lint test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down lint test-catalog test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -22,6 +22,11 @@ test-ingest-retrieve:
 lint:
 	uvx flake8==7.1.1 src tests
 	python3 scripts/check_test_labels.py src tests
+	python3 scripts/test_catalog.py --check
+
+# Regenerate docs/test_catalog.md (every test, its file, type and summary) after adding or changing tests
+test-catalog:
+	python3 scripts/test_catalog.py
 
 # Cross-component tests: trend model -> trend API -> frontend, ingest -> Chroma -> ML API -> frontend (needs uv; Node 22 for the frontend half)
 test-cross:

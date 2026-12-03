@@ -3,6 +3,45 @@
 What we test, how the tests are organized, how to run them locally, and the coverage numbers. CI runs all of it on
 every push and pull request; see [ci.md](ci.md) for the workflows.
 
+**Every single test, with its file, type and a one-sentence description, is listed in
+[test_catalog.md](test_catalog.md)** (535 tests). This page explains the strategy; the catalog is the inventory.
+
+## Where the tests are
+
+| Component | Test folder | Run with | Framework |
+|---|---|---|---|
+| ML API | `src/api/tests/` | `make test-api` | unittest |
+| Trend API | `src/trend_api/tests/` | `make test-trend-api` | pytest |
+| Trend model | `src/trends/tests/` | `make test-trends` | pytest |
+| Collector | `src/collect/tests/` | `make test-collect` | unittest |
+| Crawler | `src/crawl/tests/` | `make test-crawl` | unittest |
+| Ingest / retrieve | `tests/test_*.py` (repo root) | `make test-ingest-retrieve` | unittest |
+| Frontend | next to the code: `src/frontend/src/**/*.test.ts(x)` | `make frontend-test` | vitest (+ Testing Library, jsdom) |
+| Cross-component | `tests/cross_component/` + `src/frontend/src/cross-component/` | `make test-cross` | unittest + vitest |
+
+`make test` runs every Python component; `make lint` also checks that every test is labeled and that the catalog is
+current.
+
+## How CI runs the tests
+
+GitHub Actions (`.github/workflows/`, full details in [ci.md](ci.md)) runs on **every push to any branch and every pull
+request**. Each component has its own workflow with a `paths` filter, so only the components a change touches are
+checked (a collector change does not rebuild the ML API image). Every workflow also has a **Run workflow** button.
+
+| Workflow | What it runs | Fails the build when |
+|---|---|---|
+| `api.yml`, `trend-api.yml`, `trends.yml`, `collect.yml`, `crawl.yml`, `pipeline.yml` (all through the shared `python-component.yml`) | 1. flake8, test-label check, test-catalog check -> 2. the component's tests under coverage.py, coverage table on the run's summary page, HTML report as an artifact -> 3. `docker build` of the component's image(s) | a lint error, an unlabeled test, an outdated `test_catalog.md`, a failing test, line coverage **below 50 %**, or an image that does not build |
+| `trend-api.yml` (extra job) | container smoke test: the built image starts, `/` is 200, `/health` is 503 without a scores file | the container does not start or answers wrongly |
+| `frontend.yml` | ESLint, test-label and catalog checks -> vitest with v8 coverage -> `next build` -> `docker build` | same as above, with the 50 % line threshold set in `vitest.config.ts` |
+| `cross-component.yml` | `tests/cross_component/`: the trend chain and the draft chain with every component running as itself, including the frontend half in Node 22 | any hand-off between components breaks (file format, metadata, response schema) |
+
+Stage order follows the lecture's pipeline: cheap checks first (lint), then tests, then the container build, which
+only starts after lint and tests passed. CI needs **no secrets** (Claude, Bluesky, GitHub, GCS and the database are
+faked) and never touches the shared Cloud SQL database. A newer push to the same branch cancels the older run.
+
+Where to see results: the Actions tab, or the checks on a pull request. Each run's **Summary** has a coverage table
+per component; the **Artifacts** section has the HTML coverage report (`coverage-<component>`).
+
 Every test starts its description with its **type** and **one sentence saying what it does**, then a `Why:` line:
 
 ```python
@@ -13,8 +52,13 @@ def test_new_weekly_file_is_served_without_restart(server):
     """
 ```
 
-TypeScript tests carry the same two lines as `//` comments (or a `/** */` block) above `it(...)`. CI enforces the rule
-with `scripts/check_test_labels.py` (also part of `make lint`): a test without a label fails the lint job.
+TypeScript tests carry the same two lines as `//` comments (or a `/** */` block) above `it(...)`. Helper functions,
+fixtures and fake classes in test files have a docstring too, saying what they build or fake.
+
+Two scripts keep this true, both run in every component's CI lint job and in `make lint`:
+- `scripts/check_test_labels.py`: a test without a type label fails the job.
+- `scripts/test_catalog.py --check`: fails when [test_catalog.md](test_catalog.md) no longer matches the tests.
+  After adding or changing tests, run `make test-catalog` and commit the regenerated file.
 
 ## Tools
 
@@ -52,11 +96,11 @@ Counts are test functions (a parametrized test counts once; vitest `it.each` cou
 
 | Component | Where | Unit | Isolation | Integration | System | Cross-component chain | Total |
 |---|---|---|---|---|---|---|---|
-| ML API | `src/api/tests/` | 14 | 13 | — | 3 | draft chain | 30 |
-| Trend API | `src/trend_api/tests/` | 1 | 1 | 11 | 3 (+ container smoke test in CI) | trend chain | 16 |
-| Trend model | `src/trends/tests/` | 19 | 4 | 9 | — | trend chain | 32 |
-| Collector | `src/collect/tests/` | 24 | 24 | 11 | — | — (see gaps) | 59 |
-| Crawler | `src/crawl/tests/` | 17 | 12 | 3 | — | crawler -> ingest (1) | 33 |
+| ML API | `src/api/tests/` | 14 | 19 | — | 3 | draft chain | 36 |
+| Trend API | `src/trend_api/tests/` | 10 | 4 | 11 | 3 (+ container smoke test in CI) | trend chain | 28 |
+| Trend model | `src/trends/tests/` | 26 | 15 | 9 | — | trend chain | 50 |
+| Collector | `src/collect/tests/` | 44 | 24 | 11 | — | — (see gaps) | 79 |
+| Crawler | `src/crawl/tests/` | 19 | 21 | 3 | — | crawler -> ingest (1) | 44 |
 | Ingest / retrieve | `tests/test_pipeline.py`, `tests/test_ingest_retrieve.py` | 17 | 6 | 1 | — | draft chain, crawler -> ingest | 24 |
 | Frontend | `src/frontend/src/**/*.test.ts(x)` | 91 | 175 | — | — | trend chain, draft chain | 266 |
 
@@ -64,11 +108,11 @@ What the levels cover, per component:
 
 | Component | Unit | Isolation | Integration / System |
 |---|---|---|---|
-| ML API | prompt building (sources cannot break out of their tags), Claude response parsing, knn(x), Chroma retries, drafter choice | endpoints through TestClient with in-memory Chroma and mock/fake Claude; 503 (index missing) and 502 (drafter failed); startup wiring | System: Chroma server + API process: index missing -> 503 then recovers; health -> similar posts -> draft with sources; Claude unreachable -> 502 |
-| Trend API | request-id log field | error logging with a failing store | Integration: routes + real file store + logging. System: browse list and one name; new weekly file served without restart; broken file keeps last week |
-| Trend model | name extraction, labels, training gate, null test | categorize with a fake LLM; GCS I/O and CLI with a fake bucket | features never read the future; features -> train -> score on synthetic data |
-| Collector | language/topic filters, generic names, retry/backoff, parsers | every source adapter against a fake HTTP server; runner; full CLI cycle against a fake Hacker News API | freeze / clean / export / check on a real local store |
-| Crawler | canonical post/account schema, Bluesky adapter, committed JSON schemas | crawl script and snapshot check against a fake Bluesky API | Integration: `backfill` writes a snapshot whose manifest and hashes match the files; `check_snapshot` reads it back and finds a post deleted after the crawl; snapshots cannot be overwritten |
+| ML API | prompt building (sources cannot break out of their tags), Claude response parsing, knn(x), Chroma retries, drafter choice | endpoints through TestClient with in-memory Chroma and mock/fake Claude; every Claude error (rate limit, 5xx, unreachable, timeout, no text, malformed JSON) mapped to a readable DraftError; 503 (index missing) and 502 (drafter failed); startup wiring | System: Chroma server + API process: index missing -> 503 then recovers; health -> similar posts -> draft with sources; Claude unreachable -> 502 |
+| Trend API | request-id log field; score store: name keys, schema check, refresh interval, keeps the last good file, env config | error logging with a failing store; the `gs://` scores file (the Cloud Run path) with a fake GCS client: reload on a new generation, last good file kept | Integration: routes + real file store + logging. System: browse list and one name; new weekly file served without restart; broken file keeps last week |
+| Trend model | name extraction, labels, training gate, null test, W&B tracker modes | categorize with a fake LLM; GCS I/O, `gs://` data-version download and copies, Secret Manager key and CLI with fakes; W&B logging with a fake `wandb`; training stops before writing a model when tracking is on but `wandb` is missing | features never read the future; features -> train -> score on synthetic data |
+| Collector | language/topic filters (incl. non-Latin scripts), generic names, retry/backoff incl. GitHub 403 rate-limit wait and network errors, parsers | every source adapter against a fake HTTP server; runner; full CLI cycle against a fake Hacker News API | freeze / clean / export / check on a real local store |
+| Crawler | canonical post/account schema, Bluesky adapter, committed JSON schemas, account list parsing | crawl script and snapshot check against a fake Bluesky API; `get_json` retries (429 Retry-After, 5xx backoff, network errors) with a fake `urlopen` | Integration: `backfill` writes a snapshot whose manifest and hashes match the files; `check_snapshot` reads it back and finds a post deleted after the crawl; snapshots cannot be overwritten |
 | Ingest / retrieve | cleaning, labels, chunks, knn(x), Chroma wait, embedder copies identical | `ingest.main()` / `retrieve.main()` on the sample file against a fake Chroma | sample file through the whole cleaning + labeling path |
 | Frontend | paper-link rules (SSRF), PDF text, source limits, trend picking, anonymization, contracts; presentational components (`ui.tsx`, charts, post card, drafts list, sources picker) | every API route with a fake database and session (sign-in required, demo account read-only, owner-only access, 50-source / 100k-character / 20 MB / 300-page limits, 502 on backend errors); lib modules with a fake DB / fetch (internal sources never sent, DNS-rebinding guard); pages and panels in jsdom with a fake `fetch` (Ideas studio: search, draft, history, deep links; Source library: upload, link, note, permission, delete; sign-in and account forms) | see cross-component below |
 
@@ -140,11 +184,11 @@ Line coverage of each component's own code (tests excluded), as of this change. 
 
 | Component | Tests | Line coverage | CI threshold |
 |---|---|---|---|
-| ML API (`src/api/app`) | 30 | 93 % (`main.py` 100 %) | 50 % |
-| Trend API (`src/trend_api/app`) | 16 (20 with parametrized cases) | 95 % | 50 % |
-| Trend model (`src/trends/trends`) | 32 (+1 skipped) | 88 % | 50 % |
-| Collector (`src/collect/collect`) | 59 | 93 % | 50 % |
-| Crawler (`src/crawl`) | 33 | 90 % | 50 % |
+| ML API (`src/api/app`) | 36 | 96 % (`main.py`, `drafting.py` 100 %) | 50 % |
+| Trend API (`src/trend_api/app`) | 28 (33 with parametrized cases) | 99 % (`store.py` 100 %) | 50 % |
+| Trend model (`src/trends/trends`) | 50 (+1 skipped) | 94 % | 50 % |
+| Collector (`src/collect/collect`) | 79 | 96 % | 50 % |
+| Crawler (`src/crawl`) | 44 | 96 % | 50 % |
 | Ingest / retrieve (`src/ingest`, `src/retrieve`) | 24 | 96 % | 50 % |
 | Frontend (`src/frontend/src`) | 266 (301 with `it.each` rows) | 96 % | 50 % |
 
@@ -156,9 +200,19 @@ Notes:
 - The trend model's skipped test compiles the Vertex AI pipeline and runs only when the optional `pipeline`
   dependency group (kfp) is installed.
 
+## Deliberately not tested
+
+Coverage is not 100 % on purpose in a few places; these lines are left out for a reason, not by oversight:
+
+| Code | Why it has no test |
+|---|---|
+| `src/trends/trends/categorize.py`: loading the local LLM (torch / transformers) | optional feature (`python -m trends categorize`) that downloads several GB of model weights; the model does not use it. The categorize logic around it is tested with a fake scorer |
+| `SentenceTransformerEmbedder` in `src/api/app/embedder.py` and `src/retrieve/embedder.py` | the three `embedder.py` copies are byte-identical (a test checks this) and the `src/ingest` copy is tested with a fake model |
+| `src/collect/collect/common.py` `fetch()`: the raw `urllib` call | the one function every collector test replaces with a fake server; the retry and rate-limit logic around it is tested |
+| `__main__.py` files of the collector and the trend model | one line each that calls `cli.main()`, which is tested |
+
 ## Known gaps (next steps for MS5)
 
-- Collector: the GitHub 403 rate-limit wait (`x-ratelimit-reset`) is not tested.
 - Collector -> trend model: the trend model's tests build data versions with their own helper (`tests/helpers.py`);
   no test feeds a version frozen by the real collector into `trends features` yet.
 - Frontend: browser end-to-end tests (Playwright) of sign-in -> trend row -> draft, against a test database.

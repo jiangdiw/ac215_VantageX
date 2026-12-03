@@ -9,6 +9,7 @@ on:
       - ".github/workflows/trend-api.yml"
       - ".github/workflows/python-component.yml"
       - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
   pull_request:
     paths:
       - "src/trend_api/**"
@@ -16,6 +17,7 @@ on:
       - ".github/workflows/trend-api.yml"
       - ".github/workflows/python-component.yml"
       - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
   workflow_dispatch:
 
 concurrency:
