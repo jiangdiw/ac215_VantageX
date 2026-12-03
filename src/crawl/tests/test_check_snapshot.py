@@ -14,6 +14,7 @@ import check_snapshot as cs
 
 
 def uri(n):
+    """A fake Bluesky post URI (at://...) ending in `n`."""
     return f"at://did:plc:abc/app.bsky.feed.post/{n}"
 
 
@@ -36,6 +37,7 @@ class DeletedCheckTests(unittest.TestCase):
         calls = []
 
         def fake_get_json(path, params):
+            """Fake getPosts server: records the request and returns every URI it was asked for."""
             calls.append((path, params))
             return getposts_response([v for k, v in params])
 

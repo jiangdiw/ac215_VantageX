@@ -15,6 +15,7 @@ const reply = (status: number, headers: Record<string, string> = {}, data: Buffe
   body: body(...data),
 });
 
+/** Awaits a promise that must reject with a PaperLinkError, and returns that error for further checks. */
 async function failure(promise: Promise<unknown>): Promise<PaperLinkError> {
   try {
     await promise;

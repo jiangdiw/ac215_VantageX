@@ -14,6 +14,7 @@ PARAMS = Params(n_weeks=N_WEEKS)
 
 
 def rows():
+    """Synthetic items: GRPOX in earlier arXiv/GitHub items (plus a later one and a Bluesky post), and 8 TabZoo arXiv titles."""
     out = [
         item("arxiv", 1, 3, title="GRPOX: an early method"),
         item("arxiv", 2, 4, title="More GRPOX results"),
@@ -73,6 +74,7 @@ def test_run_writes_a_text_free_table_and_reuses_the_cache(tmp_path):
         assert len([json.loads(line) for line in f]) == 2
 
     def must_not_run(prompts):
+        """Fake LLM scorer that fails the test if called, proving cached names are not categorized again."""
         raise AssertionError("cached names were categorized again")
     categorize.run(str(version), [str(feats)], str(out), params=PARAMS, scorer=must_not_run, log=lambda *_: None)
 

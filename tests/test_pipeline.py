@@ -20,6 +20,7 @@ from knn import knn_feature  # noqa: E402
 
 
 def mk(i, author="a", day=1, text=None, **kw):
+    """A raw English post dict with id p<i> dated 2026-09-<day>; `kw` overrides or adds fields."""
     base = {"id": f"p{i}", "author": author, "created_at": f"2026-09-{day:02d}T12:00:00+00:00",
             "text": text or f"original post number {i}", "lang": "en",
             "likes": 10, "reposts": 0, "replies": 0, "quotes": 0}

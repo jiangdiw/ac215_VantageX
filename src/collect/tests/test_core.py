@@ -9,6 +9,7 @@ from tests.helpers import HttpTestCase, ok
 
 
 def item(source="github", item_id="a/b", observed="2026-10-05T03:00:00Z", query=None, **metrics):
+    """Build a GitHub-style repo item with the given source, id, observed time, query and metrics (default 1 star)."""
     return common.make_item(source=source, kind="repo", item_id=item_id, title="T", url="u",
                             created_at="2026-09-01T10:00:00+02:00", observed_at=observed,
                             metrics=metrics or {"stars": 1}, query=query)
@@ -106,19 +107,40 @@ class StorageTests(unittest.TestCase):
         Why: the cloud store must behave like the local one so the same code runs in both places.
         """
         class Blob:
-            def __init__(self, bucket, name): self.bucket, self.name = bucket, name
-            def exists(self): return self.name in self.bucket.data
-            def upload_from_string(self, data): self.bucket.data[self.name] = data
-            def download_as_bytes(self): return self.bucket.data[self.name]
+            """Fake GCS blob: reads and writes its bytes in the parent fake bucket's dict."""
+            def __init__(self, bucket, name):
+                """Remember the owning fake bucket and the object name."""
+                self.bucket, self.name = bucket, name
+            def exists(self):
+                """Return True if the object name is stored in the fake bucket."""
+                return self.name in self.bucket.data
+            def upload_from_string(self, data):
+                """Store `data` in the fake bucket under this blob's name."""
+                self.bucket.data[self.name] = data
+            def download_as_bytes(self):
+                """Return the bytes stored in the fake bucket under this blob's name."""
+                return self.bucket.data[self.name]
 
         class Bucket:
-            def __init__(self): self.data = {}
-            def blob(self, name): return Blob(self, name)
+            """Fake GCS bucket: an in-memory dict of object name -> data."""
+            def __init__(self):
+                """Start with no stored objects."""
+                self.data = {}
+            def blob(self, name):
+                """Return a fake Blob for `name` in this bucket."""
+                return Blob(self, name)
 
         class Client:
-            def __init__(self): self.b = Bucket()
-            def bucket(self, name): return self.b
-            def list_blobs(self, bucket, prefix): return [Blob(bucket, n) for n in sorted(bucket.data) if n.startswith(prefix)]
+            """Fake google.cloud.storage.Client that always hands out one shared in-memory fake bucket."""
+            def __init__(self):
+                """Create the single shared fake Bucket."""
+                self.b = Bucket()
+            def bucket(self, name):
+                """Return the shared fake bucket, whatever the bucket name."""
+                return self.b
+            def list_blobs(self, bucket, prefix):
+                """Return fake Blobs for the bucket's object names that start with `prefix`, sorted by name."""
+                return [Blob(bucket, n) for n in sorted(bucket.data) if n.startswith(prefix)]
 
         client = Client()
         store = GcsStore("bkt", "trends", client=client)
@@ -132,12 +154,14 @@ class StorageTests(unittest.TestCase):
 class RunnerTests(HttpTestCase):
     """Isolation tests of runner.execute with stub fetches (skipping, failures, aborts, limits) and a Unit test of Chunk.key."""
     def setUp(self):
+        """A fake-HTTP test case with a fresh temp LocalStore per test."""
         super().setUp()
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = LocalStore(self.tmp.name)
 
     def chunk(self, variant, fn, source="github", mode="backfill"):
+        """Build a 2026-01-01..2026-01-08 runner Chunk with the given variant and fetch function (default github backfill)."""
         return Chunk(source, mode, variant, "2026-01-01", "2026-01-08", fn)
 
     def test_second_run_skips_finished_chunks(self):
@@ -147,6 +171,7 @@ class RunnerTests(HttpTestCase):
         """
         calls = []
         def fn():
+            """Stub fetch that counts its calls and returns one item with empty metadata."""
             calls.append(1)
             return [item()], {}
         chunks = [self.chunk("t", fn)]
@@ -170,6 +195,7 @@ class RunnerTests(HttpTestCase):
         Why: one bad window must not stop the run, and a missing file makes the next run retry it.
         """
         def boom():
+            """Stub fetch that always raises RuntimeError, to simulate a failing chunk."""
             raise RuntimeError("nope")
         report = runner.execute(self.store, [self.chunk("bad", boom), self.chunk("good", lambda: ([item()], {}))],
                                 run_date="2026-11-01")
@@ -182,6 +208,7 @@ class RunnerTests(HttpTestCase):
         Why: a source-wide problem (e.g. login needed) should stop that source quickly without affecting the others.
         """
         def abort():
+            """Stub fetch that raises AbortSource, as if the Bluesky source needed a login."""
             raise AbortSource("login needed")
         chunks = [self.chunk("a", abort, source="bluesky"), self.chunk("b", lambda: ([], {}), source="bluesky"),
                   self.chunk("c", lambda: ([item()], {}), source="github")]

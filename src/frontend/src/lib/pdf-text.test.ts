@@ -9,6 +9,7 @@ import { pdfToText } from "./pdf-text";
 // The repository's sample PDF (two pages of synthetic lab notes).
 const SAMPLE = path.resolve(__dirname, "../../../../data/sample/materials/sample_lab_notes.pdf");
 
+/** Awaits a promise that must reject with a MaterialError, and returns that error for further checks. */
 async function failure(promise: Promise<unknown>): Promise<MaterialError> {
   try {
     await promise;

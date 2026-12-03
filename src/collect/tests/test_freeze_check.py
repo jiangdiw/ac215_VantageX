@@ -7,6 +7,7 @@ from collect.storage import LocalStore
 
 
 def gh(item_id, observed, stars, query="llm"):
+    """Build a GitHub repo item with the given id, observed time, star count and query."""
     return common.make_item(source="github", kind="repo", item_id=item_id, title=item_id, url="u",
                             created_at="2026-09-01T00:00:00Z", observed_at=observed, metrics={"stars": stars}, query=query)
 
@@ -14,6 +15,7 @@ def gh(item_id, observed, stars, query="llm"):
 class FreezeTests(unittest.TestCase):
     """Integration tests of freeze.freeze / freeze.export with a real LocalStore on GitHub raw files from backfill and daily runs."""
     def setUp(self):
+        """A temp LocalStore with GitHub raw files: one backfill run and daily runs on 2026-10-05, -06 and -07."""
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = LocalStore(self.tmp.name)
@@ -26,6 +28,7 @@ class FreezeTests(unittest.TestCase):
         s.put_jsonl_gz("raw/github/daily/run_date=2026-10-07/llm__a__b.jsonl.gz", [gh("o/z", "2026-10-07T03:00:00Z", 1)])
 
     def rows(self, snapshot, name="github"):
+        """Return the frozen rows of one source in `snapshot`, keyed by item_id."""
         return {r["item_id"]: r for r in self.store.iter_jsonl_gz(f"frozen/{snapshot}/{name}.jsonl.gz")}
 
     def test_dedupes_keeps_latest_and_tracks_history(self):
@@ -111,6 +114,7 @@ class CheckTests(unittest.TestCase):
     NOW = datetime(2026, 11, 2, 12, tzinfo=timezone.utc)
 
     def report(self, finished, errors=None, sources=("github", "arxiv")):
+        """Build a fake daily run report for `sources`, all chunks ok, with the given finish time and errors."""
         return {"modes": ["daily"], "sources": list(sources), "finished_at": finished, "errors": errors or [],
                 "chunks": [{"source": s, "status": "ok"} for s in sources]}
 
