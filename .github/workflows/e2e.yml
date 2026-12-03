@@ -1,0 +1,91 @@
+# Browser end-to-end tests (Playwright, real Chromium) against the whole application: a throwaway Postgres (service
+# container below), the trend API, Chroma + the ingest job + the ML API (mock drafter), and the web app's production
+# build. tests/e2e/run_e2e.py starts everything and runs src/frontend/e2e/*.spec.ts. Nothing is mocked inside the app
+# except Claude; no secrets are used and the shared Cloud SQL database is never touched.
+name: End-to-end
+
+on:
+  push:
+    paths:
+      - "src/frontend/**"
+      - "src/api/**"
+      - "src/trend_api/**"
+      - "src/ingest/**"
+      - "data/sample/**"
+      - "tests/e2e/**"
+      - "tests/cross_component/test_cross_component.py"   # its process helpers are reused
+      - ".github/workflows/e2e.yml"
+  pull_request:
+    paths:
+      - "src/frontend/**"
+      - "src/api/**"
+      - "src/trend_api/**"
+      - "src/ingest/**"
+      - "data/sample/**"
+      - "tests/e2e/**"
+      - "tests/cross_component/test_cross_component.py"
+      - ".github/workflows/e2e.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e / Playwright in Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # A fresh, empty database for this run only; the tests create users, sources and draft runs in it.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            src/api/uv.lock
+            src/trend_api/uv.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm --prefix src/frontend ci --no-audit --no-fund
+      - name: Install Chromium for Playwright
+        working-directory: src/frontend
+        run: npx playwright install --with-deps chromium
+      - name: Start the app and run the browser tests
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+          E2E_LOG_DIR: ${{ runner.temp }}/e2e-logs
+        run: python3 tests/e2e/run_e2e.py
+      # On failure: Playwright traces, screenshots and videos, the HTML report, and every service's log.
+      - name: Upload test artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            src/frontend/e2e-report
+            src/frontend/e2e-results
+            ${{ runner.temp }}/e2e-logs
+          if-no-files-found: ignore

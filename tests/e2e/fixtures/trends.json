@@ -1,0 +1,151 @@
+{
+ "meta": {
+  "schema": "trends.v1",
+  "as_of_week": "2026-11-23",
+  "data_version": "e2e0001",
+  "features_version": "features.v2",
+  "model": {
+   "version": "lasting.v1"
+  },
+  "series_weeks": [
+   "2026-11-02",
+   "2026-11-09",
+   "2026-11-16",
+   "2026-11-23"
+  ],
+  "score_note": "ranking score (synthetic E2E fixture)"
+ },
+ "items": [
+  {
+   "rank": 1,
+   "name": "sparserl",
+   "display": "SparseRL",
+   "source": "arxiv",
+   "detected_week": "2026-11-16",
+   "weeks_ago": 1,
+   "lasting_score": 0.91,
+   "burst_z": 4.2,
+   "n_sources_last_4_weeks": 2,
+   "sources_last_4_weeks": [
+    "arxiv",
+    "github"
+   ],
+   "reasons": [
+    {
+     "feature": "n_sources_cross",
+     "label": "mentioned on many sources in the last 4 weeks",
+     "effect": "raises",
+     "contribution": 0.4
+    }
+   ]
+  },
+  {
+   "rank": 2,
+   "name": "sparserl",
+   "display": "SparseRL",
+   "source": "github",
+   "detected_week": "2026-11-16",
+   "weeks_ago": 1,
+   "lasting_score": 0.84,
+   "burst_z": 4.2,
+   "n_sources_last_4_weeks": 2,
+   "sources_last_4_weeks": [
+    "arxiv",
+    "github"
+   ],
+   "reasons": [
+    {
+     "feature": "n_sources_cross",
+     "label": "mentioned on many sources in the last 4 weeks",
+     "effect": "raises",
+     "contribution": 0.4
+    }
+   ]
+  },
+  {
+   "rank": 3,
+   "name": "tabzoo",
+   "display": "TabZoo",
+   "source": "github",
+   "detected_week": "2026-11-16",
+   "weeks_ago": 0,
+   "lasting_score": 0.72,
+   "burst_z": 4.2,
+   "n_sources_last_4_weeks": 2,
+   "sources_last_4_weeks": [
+    "arxiv",
+    "github"
+   ],
+   "reasons": [
+    {
+     "feature": "n_sources_cross",
+     "label": "mentioned on many sources in the last 4 weeks",
+     "effect": "raises",
+     "contribution": 0.4
+    }
+   ]
+  },
+  {
+   "rank": 4,
+   "name": "wmt26",
+   "display": "WMT26",
+   "source": "arxiv",
+   "detected_week": "2026-11-16",
+   "weeks_ago": 0,
+   "lasting_score": 0.55,
+   "burst_z": 4.2,
+   "n_sources_last_4_weeks": 2,
+   "sources_last_4_weeks": [
+    "arxiv",
+    "github"
+   ],
+   "reasons": [
+    {
+     "feature": "n_sources_cross",
+     "label": "mentioned on many sources in the last 4 weeks",
+     "effect": "raises",
+     "contribution": 0.4
+    }
+   ]
+  },
+  {
+   "rank": 5,
+   "name": "flatnet",
+   "display": "FlatNet",
+   "source": "arxiv",
+   "detected_week": "2026-11-16",
+   "weeks_ago": 2,
+   "lasting_score": 0.31,
+   "burst_z": 4.2,
+   "n_sources_last_4_weeks": 2,
+   "sources_last_4_weeks": [
+    "arxiv",
+    "github"
+   ],
+   "reasons": [
+    {
+     "feature": "n_sources_cross",
+     "label": "mentioned on many sources in the last 4 weeks",
+     "effect": "raises",
+     "contribution": 0.4
+    }
+   ]
+  }
+ ],
+ "series": {
+  "sparserl": {
+   "arxiv": [
+    0,
+    3,
+    5,
+    6
+   ],
+   "github": [
+    0,
+    0,
+    2,
+    4
+   ]
+  }
+ }
+}
