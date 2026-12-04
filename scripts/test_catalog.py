@@ -34,6 +34,7 @@ COMPONENTS = [
     ("Crawler", ["src/crawl/tests/test_*.py"], "make test-crawl"),
     ("Ingest / retrieve", ["tests/test_*.py"], "make test-ingest-retrieve"),
     ("Frontend", ["src/frontend/src/**/*.test.ts", "src/frontend/src/**/*.test.tsx"], "make frontend-test"),
+    ("End-to-end (browser)", ["src/frontend/e2e/*.spec.ts"], "make test-e2e"),
 ]
 
 

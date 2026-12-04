@@ -16,6 +16,7 @@ What the tests cover and how they are organized: [testing.md](testing.md).
 | `pipeline.yml` | Ingest / retrieve (`src/ingest`, `src/retrieve`, `tests/`) | those folders | flake8 + test label/catalog checks, unittest + coverage, docker build (2 images) |
 | `frontend.yml` | Web app (`src/frontend`) | `src/frontend/**`, `data/sample/materials/**` | ESLint, test label/catalog checks, vitest + coverage (fails below 50 %), `next build`, docker build |
 | `cross-component.yml` | Trend chain + draft chain (`tests/cross_component/`) | any component on either chain, `data/sample/**` | real components connected: trend model -> trend API -> web app client; ingest -> Chroma -> ML API -> web app clients |
+| `e2e.yml` | Whole app in a real browser (`src/frontend/e2e/`) | frontend, ML API, trend API, ingest, `data/sample/**`, `tests/e2e/**` | Postgres service container + every service started by `tests/e2e/run_e2e.py`, Playwright in Chromium; artifacts on failure |
 | `python-component.yml` | (shared) | called by the Python workflows above | the lint / test / build steps themselves |
 
 Every Python workflow also runs when `.flake8` or `python-component.yml` changes, because those change its checks.
