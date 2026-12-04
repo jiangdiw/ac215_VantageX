@@ -95,7 +95,7 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 ├── tests/                  # unit tests, no Docker needed
 ├── outputs/                # run outputs (git-ignored)
 ├── .dvc/                   # DVC config (remote: gs://vantagex-ac215-data/dvc_store)
-├── docker-compose.yml      # chroma + ingest + retrieve
+├── docker-compose.yml      # the whole app locally: web, ML API, trend API, Postgres, Chroma (+ ingest, retrieve)
 ├── deploy/                 # Cloud Run env files; vm/ = compose, boot script, snapshot loader for vantagex-ml; collect/ = deploy script for the collector jobs
 ├── Makefile                # run / test / crawl / data / lock targets
 ├── CLAUDE.md               # rules and commands for coding agents
@@ -106,8 +106,30 @@ Deployed resources, IDs and env vars: [docs/infrastructure.md](docs/infrastructu
 
 Requirements: Docker Desktop (Compose v2) and `make`. Optional: `uv` (lock files), and `gcloud` + `dvc` for real data.
 
+### Run the whole application locally (one command)
+
 ```bash
-cp .env.example .env
+make up                     # = docker compose up --build; no .env or cloud credentials needed
+```
+
+| Service | Local URL | What it is |
+|---|---|---|
+| Web app | http://localhost:3000 | Sign up with any email + password, or "Open the demo workspace" |
+| ML API | http://localhost:8080 (`/docs`, `/health`) | Retrieval over the sample posts; drafts from the mock drafter |
+| Trend API | http://localhost:8081 (`/docs`, `/trends`) | Synthetic trend scores (`tests/e2e/fixtures/trends.json`) |
+| Chroma | http://localhost:8000 | Vector index, filled by the `ingest` job from `data/sample/` |
+
+Compose starts Postgres, applies the database migrations and creates the demo account (`migrate` job), loads the
+sample posts into Chroma (`ingest` job), then starts the ML API, the trend API and the web app. The first run builds
+the images and downloads the embedding model (~1.2 GB); `EMBED_MODEL=stub make up` skips the download (retrieval
+then returns arbitrary neighbours). `make down` stops everything; `make clean` also deletes the data volumes.
+
+Optional settings in `.env` (copy `.env.example`): `ANTHROPIC_API_KEY` for real Claude drafts,
+`BSKY_IDENTIFIER` / `BSKY_APP_PASSWORD` for "Search live on Bluesky", `TRENDS_FILE` to serve real trend scores.
+
+### Only the retrieval pipeline
+
+```bash
 make run                    # build, start Chroma, ingest sample data, print the retrieval example
 ```
 
@@ -118,7 +140,7 @@ make run                    # build, start Chroma, ingest sample data, print the
 | Make target | What it does |
 |---|---|
 | `make run` | Build images and run the full pipeline once |
-| `make up` / `make down` | Start / stop all services |
+| `make up` / `make down` | Start / stop the whole application (web app, ML API, trend API, Postgres, Chroma) |
 | `make test` | Run every Python component's tests |
 | `make test-ingest-retrieve` | Run the ingest / retrieve container tests |
 | `make lint` | flake8 on all Python code (same rules as CI; see [docs/ci.md](docs/ci.md)) |

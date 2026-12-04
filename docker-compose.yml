@@ -1,4 +1,11 @@
-# One command runs the whole pipeline:  make run   (or: docker compose up --build)
+# The whole application, one command:  make up   (= docker compose up --build)
+#   web app    http://localhost:3000   (sign up, or "Open the demo workspace")
+#   ML API     http://localhost:8080   (/docs, /health, /retrieve, /draft)
+#   trend API  http://localhost:8081   (/docs, /health, /trends)
+#   Chroma     http://localhost:8000
+# Local data only: the synthetic sample posts (data/sample), synthetic trend scores (tests/e2e/fixtures/trends.json)
+# and a throwaway Postgres. No cloud credentials are needed; drafts come from the mock drafter unless
+# ANTHROPIC_API_KEY is set in .env. The retrieval example alone:  make run
 services:
   chroma:
     image: chromadb/chroma:${CHROMA_VERSION:-1.0.0}
@@ -43,6 +50,104 @@ services:
       - ./outputs:/outputs
       - hf_cache:/root/.cache/huggingface
 
+  # ---- the web application (make up) ----
+
+  # ML API (src/api): retrieval over the Chroma index that `ingest` fills, and drafting (mock without a Claude key).
+  api:
+    build: ./src/api
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    ports:
+      - "8080:8080"
+    environment:
+      CHROMA_HOST: chroma
+      CHROMA_PORT: "8000"
+      ANONYMIZED_TELEMETRY: "False"
+      EMBED_MODEL: ${EMBED_MODEL:-Qwen/Qwen3-Embedding-0.6B}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+      # The sample posts (Aug-Sep 2026) are older than the 30-day knn window; 0 turns the window off locally.
+      KNN_WINDOW_DAYS: ${KNN_WINDOW_DAYS:-0}
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+
+  # Trend API (src/trend_api) on a local scores file (synthetic by default; TRENDS_FILE=outputs/trends/<snap>/trends.json
+  # serves scores made with `make trends-score`).
+  trend-api:
+    build: ./src/trend_api
+    ports:
+      - "8081:8080"
+    environment:
+      TRENDS_JSON: /trends/trends.json
+    volumes:
+      - ${TRENDS_FILE:-./tests/e2e/fixtures/trends.json}:/trends/trends.json:ro
+
+  # App database: a local Postgres instead of Cloud SQL. Data stays in the volume `pg_data` (make clean deletes it).
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: vantagex
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vantagex"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-off job: apply the Drizzle migrations and create the demo account, then exit. Uses the frontend's build stage
+  # (it has the migration files and tsx); the web image itself only holds the standalone server.
+  migrate:
+    build:
+      context: ./src/frontend
+      target: build
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/vantagex
+      DB_ROLE: ""
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@vantagex.app}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-local-demo-password}
+    command: ["sh", "-c", "npx tsx scripts/migrate.ts && npx tsx scripts/seed-demo.ts"]
+
+  # Web app (src/frontend): the same standalone image as Cloud Run, pointed at the local services.
+  web:
+    build: ./src/frontend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+      trend-api:
+        condition: service_started
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/vantagex
+      DB_ROLE: ""
+      BETTER_AUTH_URL: http://localhost:3000
+      # Local-only signing key for sessions on this machine; the cloud uses Secret Manager.
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-local-only-session-key-not-used-in-the-cloud-0000}
+      DEMO_USER_EMAIL: ${DEMO_USER_EMAIL:-demo@vantagex.app}
+      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-local-demo-password}
+      BACKEND_URL: http://api:8080
+      TREND_API_URL: http://trend-api:8080
+      # Optional: live Bluesky search needs a Bluesky handle + app password (the button shows an error without them).
+      BSKY_IDENTIFIER: ${BSKY_IDENTIFIER:-}
+      BSKY_APP_PASSWORD: ${BSKY_APP_PASSWORD:-}
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+
   # Not part of `make run` (it calls the public Bluesky API). Run it explicitly:
   #   make crawl SNAPSHOT=<name> SINCE=YYYY-MM-DD UNTIL=YYYY-MM-DD
   crawl:
@@ -71,3 +176,4 @@ services:
 volumes:
   chroma_data:
   hf_cache:
+  pg_data:
