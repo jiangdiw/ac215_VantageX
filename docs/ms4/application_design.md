@@ -10,6 +10,19 @@ UI rules are in [docs/ui_spec.md](../ui_spec.md). This document links to them in
 | Web app (Google or email sign-in, or the demo account) | https://vantagex-web-977384219102.us-central1.run.app |
 | Trend API (public, read-only) | https://vantagex-trend-api-977384219102.us-central1.run.app · [/docs](https://vantagex-trend-api-977384219102.us-central1.run.app/docs) |
 
+Where each part the MS4 brief asks for is answered:
+
+| MS4 design document item | Section |
+|---|---|
+| User interface mockups / wireframes and primary user flows | [2](#2-user-interface-and-primary-user-flow) |
+| Solution architecture | [3](#3-solution-architecture) |
+| Technical architecture (technologies, frameworks, patterns) | [4](#4-technical-architecture) |
+| Data flow diagram (ingestion → preprocessing → model → API → frontend) | [5](#5-data-flows) |
+| Sequence diagrams | [5.1](#51-trending-row), [5.5](#55-drafting) |
+| API contract summary | [6](#6-api-contract-summary) |
+| Code organization | [7](#7-code-organization) |
+| Design decisions | [10](#10-design-decisions-and-trade-offs) |
+
 ## 1. What the application does
 
 VantageX helps AI researchers write social media posts about their work that land with their own community.
@@ -25,7 +38,96 @@ A signed-in user can:
 
 Overview shows illustrative numbers and Published is "Coming soon"; both are placeholders, not part of the MS4 flow.
 
-## 2. Architecture
+## 2. User interface and primary user flow
+
+The interface follows the MS1 high-fidelity workspace mock: a dark, content-first workspace with a left sidebar and
+one primary action per view. Tokens, components and states are specified in [docs/ui_spec.md](../ui_spec.md).
+
+### Screens
+
+| Screen | Route | What is on it |
+|---|---|---|
+| Sign in | `/signin` | "Continue with Google", email + password (sign in or create an account), "Open the demo workspace (no account needed)" |
+| Ideas and drafts | `/ideas` | "Trending in AI" row (3 pills); idea box; "Search among researchers" and "Search live on Bluesky" with a Top 3 / 5 / 10 selector; result cards; source picker; **Draft** (primary); draft candidates with their evidence and "Facts from <source>"; history of past runs |
+| Source library | `/library` | Add a source (upload a PDF, paste a link, write a note); list of sources with kind, size, pages, "truncated" mark and a `publishable` / `internal` switch; delete |
+| Account | `/account` | Profile (display name, handle, topics); sign-in methods (connect Google, set a password) |
+| Overview, Published | `/overview`, `/published` | Placeholders: illustrative numbers and "Coming soon" |
+
+### Primary user flow
+
+```mermaid
+flowchart LR
+  S["Sign in<br/>/signin"] --> L["Source library<br/>add a PDF, link or note;<br/>mark publishable / internal"]
+  S --> I["Ideas<br/>click a trending name"]
+  L --> I
+  I --> LV["Live Bluesky results<br/>for that name"]
+  LV --> E["Edit the idea"]
+  E --> R["Search among researchers<br/>% match, × author's usual"]
+  R --> P["Pick sources"]
+  P --> D["Draft<br/>3 candidates with evidence<br/>and 'Facts from' each source"]
+  D --> H["Saved in history<br/>(draft_run)"]
+```
+
+1. **Sign in** with Google, email + password, or the shared read-only demo account.
+2. **Add sources** (optional) in the Source library: a PDF of the paper, its arXiv link, or a short note. Mark
+   anything confidential as `internal`.
+3. **Pick a topic** on Ideas: click a trending name. The idea box fills with "Write a post about <name>" and a live
+   Bluesky search shows what people are saying about it now.
+4. **Check the evidence**: rewrite the idea and run "Search among researchers" to see how similar posts by AI
+   researchers performed relative to each author's usual.
+5. **Draft**: choose which publishable sources to use (none selected = all of them) and press Draft. Three candidates
+   come back, each with the researcher posts that shaped its format and the sources its facts come from.
+
+### Usability basics
+
+| Requirement | How the UI meets it |
+|---|---|
+| Responsive layout | 240px sidebar on desktop; below 768px it collapses to a top bar with icon-only navigation; the review panel stacks below the main column on narrow screens |
+| Loading indicators | Spinner inside the button that was pressed (only that one of the two search buttons); previous results stay visible, dimmed, while refreshing |
+| Error states | A bordered card with a plain-language message (for example "Live Bluesky search is unavailable right now."), never a status code or stack trace |
+| Empty states | "No similar posts found." / "No posts on Bluesky match this search."; an empty Source library explains how to add the first source |
+| Honest labels | "Demo data" badge on demo results; "Live index" / "Bluesky search" badges say where results came from |
+
+### Interface choice: a drafting studio, not a chat
+
+The usual LLM interface is a chat. VantageX uses a form ("studio") instead: one idea in, several candidate posts out,
+side by side, each with its citations. Writing a post is a choose-between-options task, and every claim must be traceable
+to a source or a researcher post, so the drafts come back whole as structured JSON (validated against a schema) rather
+than as a streamed chat reply. The cost is that there is no token-by-token streaming; the Draft button shows a spinner
+for the few seconds Claude takes.
+
+### Screenshots
+
+Taken from the application running locally with `make up` (synthetic sample posts, synthetic trend scores, mock
+drafter, local Postgres): the frontend calling the ML API, the trend API and the database end to end.
+Researcher handles are masked (`@s***d`) as in production.
+
+**Sign in.** Google, email + password, or the shared demo workspace.
+
+![Sign-in screen](images/signin.png)
+
+**Source library.** A PDF (text extracted, 2 pages), a publishable note and an internal note.
+
+![Source library with a PDF and two notes, one internal](images/library.png)
+
+**Ideas: trending row.** The trend API's top names ("as of" the scored week), above the idea box.
+
+![Ideas page with the Trending in AI row](images/ideas_trending.png)
+
+**Search among researchers.** Similar posts with % match and engagement × the author's usual, and the resonance
+estimate knn(x) on the right.
+
+![Researcher search results](images/ideas_researchers.png)
+
+**Draft.** Three candidates; each shows "Facts from" the publishable source it used and the researcher post that
+shaped its format. The internal note is never cited. The run is saved in "Recent drafts".
+
+![Three draft candidates with their sources and format references](images/ideas_drafts.png)
+
+The interface follows the MS1 high-fidelity workspace mock ([ui_spec.md](../ui_spec.md)); the mock itself is not in
+this repository. The screens above keep its layout: sidebar, one primary action per view, evidence beside every claim.
+
+## 3. Solution architecture
 
 ```mermaid
 flowchart LR
@@ -79,7 +181,34 @@ The design follows three rules:
 - **Offline work and online work are separate.** Data collection, training and indexing run as batch jobs that write
   versioned files. The online services read those files and never retrain or re-crawl on a request.
 
-## 3. Components
+## 4. Technical architecture
+
+### Technologies
+
+| Layer | Technologies |
+|---|---|
+| Frontend and web backend | Next.js 16 (App Router, Server Components, Cache Components, Route Handlers), React 19, TypeScript, Tailwind CSS 4, lucide icons; Better Auth (sessions, Google OAuth); Drizzle ORM + `pg` + Cloud SQL Node connector; zod (contracts); `unpdf` (PDF text) |
+| ML and trend APIs | Python 3.12, FastAPI, Pydantic 2, uvicorn; Anthropic Python SDK (Claude `claude-opus-5-5`); sentence-transformers + PyTorch (CPU); ChromaDB client |
+| Data science | Qwen3-Embedding-0.6B (frozen); ChromaDB 1.0.0; pandas / NumPy / pyarrow; scikit-learn (logistic regression); Vertex AI custom jobs and pipelines (KFP); Weights & Biases; DVC |
+| Storage | Cloud SQL Postgres 17 (app data); GCS (DVC store, trend data, served scores); Chroma on a persistent disk (vectors) |
+| Runtime and infrastructure | Docker (one image per service); Cloud Run (web app, trend API, collector jobs); Compute Engine VM (ML API + Chroma, docker compose); Cloud Scheduler; Secret Manager; Artifact Registry; Cloud Build; Cloud Logging |
+| Quality | GitHub Actions; ESLint, flake8; vitest + Testing Library, unittest / pytest, Playwright; coverage.py, `@vitest/coverage-v8` (see [docs/testing.md](../testing.md), [docs/ci.md](../ci.md)) |
+
+### Design patterns
+
+| Pattern | Where | Why |
+|---|---|---|
+| Backend for frontend | The web app's route handlers (`src/frontend/src/app/api/*`) are the only entry point for the browser and call every other service server-side | One place for auth, validation, storage and error wording; the ML API stays private |
+| Data Access Layer | `src/frontend/src/lib/dal.ts` | Every session check goes through one module, instead of trusting the optimistic redirect in `proxy.ts` |
+| Contract-first API schemas | zod in `src/frontend/src/lib/*-contract.ts`, Pydantic in `src/api/app/schemas.py` and `src/trend_api` | Both sides validate every request and response; a mismatch fails loudly in tests |
+| Stateless services | ML API and trend API store nothing per user | They can be restarted, scaled or replaced without migrating user data |
+| Batch scoring, serve a file | Trend model writes `trends.json`; the trend API only reads it | Weekly inputs; fast, cheap serving with no model in the API image |
+| Adapters | `src/crawl/adapters/` (one per source), `src/collect/collect/sources/` (one module per platform) | Downstream code reads one canonical schema, so a new source is one new adapter |
+| Injected I/O for tests | `fetch` and clock functions passed as options (e.g. `liveSearch(..., { fetch })`; `fetchImpl` and `now` in `trends.ts`) | Unit tests run offline with fakes instead of mocking modules |
+| Graceful fallbacks | Demo retrieval and drafts without `BACKEND_URL`; mock drafter without an Anthropic key; trending row hidden when the trend API fails | The app runs locally with no credentials, and one failing service does not take down the page |
+| Immutable, versioned data | DVC snapshots, frozen trend versions, `data_version` on every result | Every result shown can be traced to the data behind it |
+
+### Components
 
 | Component | Code | Runs on | Responsibility | State it owns |
 |---|---|---|---|---|
@@ -94,9 +223,44 @@ The design follows three rules:
 
 Details of the trend side (data, model, pipeline, monitoring) are in [docs/ms3](../ms3/README.md).
 
-## 4. Data flows
+## 5. Data flows
 
-### 4.1 Trending row
+End to end, from ingestion to the screen. The two pipelines meet only in the web app.
+
+```mermaid
+flowchart LR
+  subgraph ING["Ingestion"]
+    A1["Bluesky API<br/>tracked researchers"]
+    A2["arXiv · HN · GitHub ·<br/>Hugging Face · Bluesky"]
+    A3["User uploads<br/>PDF · link · note"]
+  end
+  subgraph PRE["Preprocessing"]
+    B1["crawl → post.v2 snapshot (DVC)<br/>ingest: clean, label y, chunk"]
+    B2["collect → weekly frozen version<br/>features: names, counts, label"]
+    B3["web app: PDF text,<br/>100k-char limit"]
+  end
+  subgraph MOD["Model / inference"]
+    C1["Qwen3 embeddings<br/>→ Chroma"]
+    C2["trend model (Vertex AI)<br/>→ trends.json"]
+    C3["Claude drafts"]
+  end
+  subgraph APIS["APIs"]
+    D1["ML API<br/>/retrieve /draft"]
+    D2["trend API<br/>/trends"]
+  end
+  W["Web app<br/>/api/* route handlers"] --> F["Frontend<br/>Ideas, Source library"]
+
+  A1 --> B1 --> C1 --> D1
+  A2 --> B2 --> C2 --> D2
+  A3 --> B3 --> SQL[("Postgres<br/>material")]
+  D1 --> C3
+  SQL -->|publishable sources| D1
+  D1 --> W
+  D2 --> W
+  SQL --> W
+```
+
+### 5.1 Trending row
 
 ```mermaid
 sequenceDiagram
@@ -120,7 +284,7 @@ If the trend API fails, `/api/trends` answers 502 and the row is hidden; nothing
 Clicking a name fills the idea box with "Write a post about <name>" and runs a live Bluesky search for just the
 name (`src/frontend/src/lib/live-query.ts` removes the instruction).
 
-### 4.2 Search among researchers
+### 5.2 Search among researchers
 
 1. The browser posts `{query, k}` to `/api/retrieve`.
 2. The web app forwards it to `BACKEND_URL/retrieve` on the VM.
@@ -129,14 +293,14 @@ name (`src/frontend/src/lib/live-query.ts` removes the instruction).
 4. The web app masks author handles (`src/frontend/src/lib/anonymize.ts`), stores the run with its `data_version` in
    `retrieval_run`, and returns it. Cards show % match and "× author's usual".
 
-### 4.3 Search live on Bluesky
+### 5.3 Search live on Bluesky
 
 1. The browser posts `{query, k}` to `/api/search/live`.
 2. The web app logs in to Bluesky with the server's app password (`com.atproto.server.createSession`), calls
    `app.bsky.feed.searchPosts` (sort `top`) and maps the posts to the same result shape, with no score and no baseline.
 3. Results show the handle and a "View on Bluesky" link. They are not stored and are never used as draft references.
 
-### 4.4 Adding a source
+### 5.4 Adding a source
 
 | Input | Path in the web app | Limits |
 |---|---|---|
@@ -148,7 +312,7 @@ Every source is stored whole in table `material` (owner, title, kind, permission
 `truncated`). PDF text longer than 100,000 characters is cut and marked as truncated. A user can keep 50 sources.
 The demo account is read-only.
 
-### 4.5 Drafting
+### 5.5 Drafting
 
 ```mermaid
 sequenceDiagram
@@ -174,7 +338,7 @@ sequenceDiagram
 `internal` sources are never read for drafting. Without `ANTHROPIC_API_KEY` the ML API runs a deterministic mock
 drafter through the same flow (`model: null`), which is what the tests use.
 
-### 4.6 Offline data paths
+### 5.6 Offline data paths
 
 - **Researcher posts:** `make crawl` (Bluesky public API, `post.v2` schema) → immutable snapshot → `make data-push`
   (DVC → GCS) → `deploy/vm/load-snapshot.sh <snapshot>` on the VM (clean, label, embed, upsert into Chroma).
@@ -182,7 +346,87 @@ drafter through the same flow (`model: null`), which is what the tests use.
 - **Trends:** `collect-daily` → weekly `collect-freeze` (immutable version) → Vertex AI pipeline (features ×6 → train
   with gate → score → publish `trends/serving/latest/trends.json`) → the trend API picks it up without a redeploy.
 
-## 5. Data model
+## 6. API contract summary
+
+All bodies are JSON unless noted. Validation lives in the contract files named under each table.
+
+### Web app (`vantagex-web`, called by the browser; every route except auth and health needs a session)
+
+| Method and path | Request | Response |
+|---|---|---|
+| `GET/POST /api/auth/*` | Better Auth (sign-up, sign-in, Google OAuth callback, sessions) | Better Auth |
+| `GET /api/trends` | — | `{mode, as_of_week, items: [{name, display, score, sources[], reason}]}` (top 3); `502` when the trend API is down |
+| `POST /api/retrieve` | `{query (≥3 chars), k (1–20)}` | `{mode, query, k, data_version, results: [post], knn: {value, n_used}}`; authors masked |
+| `POST /api/search/live` | `{query, k}` | Same shape as `/api/retrieve`; `similarity` 0, `y` null, `url` to Bluesky; `data_version: "bluesky-live"` |
+| `GET /api/drafts` | — | `{runs: [...]}`: the user's past draft runs |
+| `GET /api/drafts/:id` | — | One stored draft run |
+| `POST /api/drafts` | `{idea (10–4000 chars), n (1–8, default 3), context_k (0–20, default 5), material_ids[] (≤20; empty = all publishable)}` | `{mode, model, data_version, drafts: [{id, text, rationale, evidence_post_ids[], evidence_source_ids[], score}], evidence: {posts[], sources: [{material_id, title, chars}]}, sources_cut[]}` |
+| `GET /api/materials` | — | `{read_only, materials: [{material_id, title, source, chars, kind, pages, url, truncated, permission, added_at}]}` |
+| `POST /api/materials` | multipart form: `file` (PDF), or `url`, or `note` + `title`; optional `permission` | The new material; `4xx` with a plain-language `error` (`403` for the demo account) |
+| `PATCH /api/materials/:id` | `{permission: "publishable" \| "internal"}` | The updated material |
+| `DELETE /api/materials/:id` | — | `204` |
+| `GET /api/health` | — | Liveness |
+
+Contracts: `src/frontend/src/lib/retrieval-contract.ts`, `drafts-contract.ts`, `materials-contract.ts`, `trends-contract.ts`.
+
+`post` = `{post_id, author, author_followers, created_at, text, similarity, y, likes, reposts, replies, quotes, url, media[], quoted}`.
+
+### ML API (`src/api`, VPC only, called by the web app)
+
+| Method and path | Request | Response |
+|---|---|---|
+| `GET /health` | — | `{status, index_size, data_version, drafter: <model id> \| "mock"}` |
+| `POST /retrieve` | `{query (3–2000 chars), k (1–20, default 5)}` | `{mode: "live", query, k, data_version, results: [post], knn: {value, n_used}}`; `503` if the index is not loaded |
+| `POST /draft` | `{idea (10–4000 chars), n (1–8), context_k (0–20), sources: [{material_id, title, text}] (≤50, ≤100,000 chars in total)}` | `{mode, model, data_version, drafts[], evidence: {posts[], sources[]}}`; `422` above the size cap, `502` if Claude fails, `503` if the index is not loaded |
+
+Contracts: `src/api/app/schemas.py`. Interactive docs: FastAPI's `/docs` on the API.
+
+### Trend API (`src/trend_api`, public, read-only)
+
+| Method and path | Request | Response |
+|---|---|---|
+| `GET /health` | — | `{status, as_of_week, data_version, model_version, items}`; `503` when no scores are loaded |
+| `GET /meta` | — | Data, feature and model versions; evaluation gate; how to read the score |
+| `GET /trends` | `view` = `lasting` (default) / `new` / `all`; `source`; `min_score` (0–1); `limit` (1–100, default 20); `offset` | `{as_of_week, view, total, items: [{rank, name, display, source, detected_week, weeks_ago, lasting_score, burst_z, n_sources_last_4_weeks, sources_last_4_weeks[], reasons[]}]}` |
+| `GET /trends/{name}` | — | Every recent detection of the name with its reasons, and 16 weeks of counts per source; `404` if not scored |
+
+Full reference and examples: [src/trend_api/README.md](../../src/trend_api/README.md) and the live
+[/docs](https://vantagex-trend-api-977384219102.us-central1.run.app/docs) (OpenAPI, from MS3).
+
+## 7. Code organization
+
+Each folder under `src/` is one service with its own dependencies, Dockerfile and tests, so frontend, backend and data
+science code never share a package.
+
+```
+src/
+├── frontend/      FRONTEND + WEB BACKEND (Next.js, TypeScript)
+│   ├── src/app/(workspace)/   pages: ideas/, library/, account/, overview/, published/
+│   ├── src/app/api/           route handlers (the backend for the browser)
+│   ├── src/components/        UI primitives (ui.tsx), app shell, navigation
+│   ├── src/lib/               contracts (*-contract.ts), service clients, auth (auth.ts, dal.ts), sources (materials.ts,
+│   │                          pdf-text.ts, paper-link.ts), live search, trends, anonymization
+│   ├── src/db/                Drizzle schema and connection;  drizzle/ = SQL migrations
+│   └── e2e/                   Playwright specs (run by tests/e2e/run_e2e.py)
+├── api/           BACKEND: ML API (FastAPI): app/main.py (routes), schemas.py (contract), index.py (Chroma
+│                  retrieval + knn), drafting.py (Claude prompt and mock drafter), embedder.py
+├── trend_api/     BACKEND: trend API (FastAPI): app/main.py, store.py (loads and reloads trends.json)
+├── crawl/         DATA: Bluesky crawler, post.v2 schema, source adapters, snapshot checks
+├── ingest/        DATA: clean → label → chunk → embed → upsert into Chroma
+├── retrieve/      DATA: retrieval example (same embedder as the API)
+├── collect/       DATA: trend data collection from 5 platforms, weekly freeze
+└── trends/        DATA SCIENCE: names, features, labels, training (W&B), scoring; vertex/ = custom job + pipeline
+experiments/       DATA SCIENCE: trend exploration scripts, figures and reports (before MS3)
+tests/             tests that span components: ingest/retrieve, cross-component, e2e runner
+deploy/            Cloud Run env files, VM compose + boot script, collector deploy script
+docs/              infrastructure, UI spec, testing, CI, milestone write-ups
+```
+
+Rules that keep the split clean: Claude is called only from `src/api`; only `src/frontend` touches the app database;
+data-science code reads only the canonical schemas and versioned data, never the app database; shared code is copied
+on purpose (the embedder, `make sync-embedder`) rather than imported across services, so each image builds alone.
+
+## 8. Data model
 
 **Cloud SQL (Postgres, Drizzle):**
 
@@ -203,7 +447,7 @@ training runs and the served scores (`trends/runs`, `trends/serving`).
 **Chroma:** collection `peer_posts__qwen_qwen3_embedding_0_6b` (one collection per embedding model, so vectors of
 different models never mix), with post metadata and the engagement label `y`.
 
-## 6. Security and privacy
+## 9. Security and privacy
 
 | Concern | Design |
 |---|---|
@@ -218,7 +462,7 @@ different models never mix), with post metadata and the engagement label `y`.
 | Researcher privacy | Researcher-index results mask handles (`s***r`), hide display names and do not link to the original post. Public pages never show full scraped post text |
 | Live Bluesky results | Public posts shown as on Bluesky (handle + link); Bluesky Terms of Service checked 2026-11-28 |
 
-## 7. Design decisions and trade-offs
+## 10. Design decisions and trade-offs
 
 | # | Decision | Why | What we gave up |
 |---|---|---|---|
@@ -235,7 +479,7 @@ different models never mix), with post metadata and the engagement label `y`.
 | D11 | **Versioned data everywhere**: immutable snapshots, `data_version` on vectors, results and stored runs | Any result shown to a user can be traced to the exact data it came from | Updating the index means a new snapshot and a re-ingest, not an in-place edit |
 | D12 | **Live search logs in to Bluesky on every request** | Simplest correct version; no token to store or refresh | An extra round trip per search, and Bluesky rate-limits logins per account; caching the session token is the fix if traffic grows |
 
-## 8. Failure modes
+## 11. Failure modes
 
 | Failure | What the user sees | Still works |
 |---|---|---|
@@ -245,7 +489,7 @@ different models never mix), with post metadata and the engagement label `y`.
 | No Anthropic key on the VM | Mock drafts (`model: null`) | Everything else |
 | Link points to a private address, is too large or too slow | Plain-language error in the Source library | Other upload methods |
 
-## 9. Open questions (to be decided by the team)
+## 12. Open questions (to be decided by the team)
 
 - **O1. Should drafts also use live Bluesky results as references?** Today: no (D4). If yes, the prompt would label them
   "no engagement data, use for format only", and `/api/drafts` and the draft view would need to show which live
@@ -254,7 +498,7 @@ different models never mix), with post metadata and the engagement label `y`.
   drafting (D3, D4). They would become unnecessary only if both were replaced by live search. If instead the
   researcher accounts are crawled daily into Chroma (MS5, together with scheduled trend training), they stay.
 
-## 10. Limitations and next steps
+## 13. Limitations and next steps
 
 - Long or many sources make drafts slower and more expensive (D1); scanned PDFs need OCR.
 - The researcher index is a manual snapshot; a daily crawl would keep it fresh (O2).
