@@ -19,7 +19,7 @@ Docker build of each service.
 |---|---|---|
 | 1 | Application design document: UI and user flow, solution and technical architecture, data flow and sequence diagrams, API contracts, code organization | [application_design.md](application_design.md) |
 | 2 | APIs and frontend | Web app `src/frontend` ([README](../../src/frontend/README.md)); ML API `src/api`; trend API `src/trend_api` ([README](../../src/trend_api/README.md)); API contracts in [application_design.md §6](application_design.md#6-api-contract-summary) |
-| 2 | Containerization | One Dockerfile per service (`src/*/Dockerfile`), built by CI on every push; container list in [infrastructure.md](../infrastructure.md#containers) |
+| 2 | Containerization and local run | One Dockerfile per service (`src/*/Dockerfile`), built by CI on every push; `make up` runs them all locally ([Run it locally](#run-it-locally)); container list in [infrastructure.md](../infrastructure.md#containers) |
 | 2 | Frontend ↔ API end to end | Browser end-to-end tests drive the real app (web app + ML API + Chroma + trend API + Postgres): [testing.md](../testing.md#the-whole-application-in-a-real-browser-end-to-end-tests); screenshots in [application_design.md §2](application_design.md#screenshots) |
 | 3 | Continuous integration | 9 GitHub Actions workflows (one per component, cross-component, end-to-end) sharing one reusable Python workflow: [ci.md](../ci.md) |
 | 4 | Automated tests: unit, integration, system, coverage ≥ 50 % | [testing.md](../testing.md); every test listed in [test_catalog.md](../test_catalog.md) |
@@ -35,6 +35,27 @@ Docker build of each service.
 | Data | Researcher snapshot `20261029-bluesky-api` (50 accounts) | `20261128-bluesky-api` (60 accounts, 3,667 posts), loaded on the VM |
 | CI | none | GitHub Actions per component: flake8 / ESLint, test-label and catalog checks, tests under coverage (fails below 50 %), `next build`, `docker build`; plus cross-component and browser end-to-end workflows |
 | Tests | Unit tests per component | 543 tests: unit, isolation, integration, cross-component, system and browser end-to-end (Playwright); line coverage 94–99 % per component |
+
+## Run it locally
+
+One command starts the whole application (web app, ML API, trend API, Postgres, Chroma) with local, synthetic data
+and no cloud credentials:
+
+```bash
+make up          # = docker compose up --build
+```
+
+| Service | URL |
+|---|---|
+| Web app | http://localhost:3000 (create an account, or "Open the demo workspace") |
+| ML API | http://localhost:8080/docs |
+| Trend API | http://localhost:8081/docs |
+
+Details and optional settings (real Claude drafts, live Bluesky search, real trend scores): the
+[README quick start](../../README.md#quick-start). Screenshots of this local run:
+[application_design.md §2](application_design.md#screenshots).
+
+![Draft candidates in the locally running app](images/ideas_drafts.png)
 
 ## Tests and coverage
 

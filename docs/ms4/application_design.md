@@ -98,16 +98,34 @@ for the few seconds Claude takes.
 
 ### Screenshots
 
-Screenshots go in [images/](images/) (to be added for the submission):
+Taken from the application running locally with `make up` (synthetic sample posts, synthetic trend scores, mock
+drafter, local Postgres): the frontend calling the ML API, the trend API and the database end to end.
+Researcher handles are masked (`@s***d`) as in production.
 
-| File | Shows |
-|---|---|
-| `images/ms1_mock.png` | MS1 high-fidelity mock (wireframe the UI is built from) |
-| `images/signin.png` | Sign-in screen |
-| `images/ideas_trending_live.png` | Trending row clicked, live Bluesky results |
-| `images/ideas_researchers.png` | Researcher results with % match and × author's usual |
-| `images/ideas_drafts.png` | Draft candidates with evidence and "Facts from <source>" |
-| `images/library.png` | Source library with a PDF, a link and a note |
+**Sign in.** Google, email + password, or the shared demo workspace.
+
+![Sign-in screen](images/signin.png)
+
+**Source library.** A PDF (text extracted, 2 pages), a publishable note and an internal note.
+
+![Source library with a PDF and two notes, one internal](images/library.png)
+
+**Ideas: trending row.** The trend API's top names ("as of" the scored week), above the idea box.
+
+![Ideas page with the Trending in AI row](images/ideas_trending.png)
+
+**Search among researchers.** Similar posts with % match and engagement × the author's usual, and the resonance
+estimate knn(x) on the right.
+
+![Researcher search results](images/ideas_researchers.png)
+
+**Draft.** Three candidates; each shows "Facts from" the publishable source it used and the researcher post that
+shaped its format. The internal note is never cited. The run is saved in "Recent drafts".
+
+![Three draft candidates with their sources and format references](images/ideas_drafts.png)
+
+The interface follows the MS1 high-fidelity workspace mock ([ui_spec.md](../ui_spec.md)); the mock itself is not in
+this repository. The screens above keep its layout: sidebar, one primary action per view, evidence beside every claim.
 
 ## 3. Solution architecture
 
