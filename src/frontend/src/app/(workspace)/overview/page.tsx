@@ -6,8 +6,8 @@ import { Suspense, type ReactNode } from "react";
 import { DivergingBars } from "@/components/charts";
 import { Tooltip } from "@/components/tooltip";
 import { Badge, ButtonLink, Card, SectionHeading, Skeleton, StatTile, cx } from "@/components/ui";
-import formats from "@/data/niche-formats.json";
 import { getCurrentUser } from "@/lib/dal";
+import { getFormatStats } from "@/lib/format-stats";
 import { listMaterials } from "@/lib/materials";
 import { NICHE_LABELS } from "@/lib/niches";
 import { listDraftRuns, usageStats } from "@/lib/runs";
@@ -32,17 +32,17 @@ function shortDate(yyyymmdd: string) {
 
 /**
  * "Your niche": the field and topics from the user's profile (Account page), and the peer snapshot the format card
- * and retrieval use (from niche-formats.json, written by src/ingest/format_stats.py for the snapshot loaded on the VM).
+ * and retrieval use (format stats written by src/ingest/format_stats.py for the snapshot loaded on the VM).
  */
 async function NicheFacts() {
-  const { profile } = await getCurrentUser();
+  const [{ profile }, formats] = await Promise.all([getCurrentUser(), getFormatStats()]);
   const facts: Array<[string, ReactNode]> = [
     ["Field", NICHE_LABELS[profile.niche] ?? profile.niche],
     ["Topics", profile.topics.trim() || <Link href="/account" className="text-muted hover:text-fg">Add topics</Link>],
     ["Peer accounts", formats.authors],
     ["Labeled peer posts", formats.posts_labeled.toLocaleString()],
     ["Peer snapshot", <span key="v" className="font-mono text-xs">{formats.data_version}</span>],
-    ["Refresh", <span key="r" className="text-subtle">Manual snapshots</span>],
+    ["Refresh", <span key="r" className="text-subtle">On each snapshot load</span>],
   ];
   return (
     <dl className="mt-3 space-y-2.5 text-sm">
@@ -53,6 +53,26 @@ async function NicheFacts() {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** The format card's body: median engagement vs the author's usual per post format, for the loaded peer snapshot. */
+async function FormatCard() {
+  const formats = await getFormatStats();
+  return (
+    <>
+      <SectionHeading
+        title="What resonates in your niche, by format"
+        description={`Typical post vs its author's usual · ${formats.posts_labeled.toLocaleString()} peer posts`}
+        action={<Badge>Snapshot {shortDate(formats.data_version.slice(0, 8))}</Badge>}
+      />
+      <div className="mt-5">
+        <DivergingBars rows={formats.rows} />
+      </div>
+      <p className="mt-4 text-xs text-subtle">
+        Hover a bar for its post count; small formats are noisy. A hint, not a rule: authors choose formats.
+      </p>
+    </>
   );
 }
 
@@ -247,17 +267,9 @@ export default function OverviewPage() {
           </div>
         </Card>
         <Card className="p-5">
-          <SectionHeading
-            title="What resonates in your niche, by format"
-            description={`Typical post vs its author's usual · ${formats.posts_labeled.toLocaleString()} peer posts`}
-            action={<Badge>Snapshot {shortDate(formats.data_version.slice(0, 8))}</Badge>}
-          />
-          <div className="mt-5">
-            <DivergingBars rows={formats.rows} />
-          </div>
-          <p className="mt-4 text-xs text-subtle">
-            Hover a bar for its post count; small formats are noisy. A hint, not a rule: authors choose formats.
-          </p>
+          <Suspense fallback={<Skeleton className="h-48" />}>
+            <FormatCard />
+          </Suspense>
         </Card>
       </div>
     </div>

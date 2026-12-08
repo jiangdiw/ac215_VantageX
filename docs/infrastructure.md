@@ -102,6 +102,7 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs | Live |
 | Cloud Run jobs | `collect-daily`, `collect-freeze`, `collect-check`, `collect-backfill` | us-central1 | Trend data collection from arXiv, Hacker News, GitHub, Hugging Face, Bluesky; image `collect:latest` (`src/collect`) | Live |
 | Cloud Scheduler | `collect-daily-trigger` (05:17 UTC), `collect-freeze-trigger` (Sun 09:47 UTC), `collect-check-trigger` (11:23 UTC) | us-central1 | Starts the jobs above | Live |
+| GCS prefix | `gs://vantagex-ac215-data/stats/` | | Aggregates for the web app, no post text: `formats/latest.json` and `formats/<snapshot>.json` (written by `deploy/vm/load-snapshot.sh`) | Pending (first snapshot load) |
 | GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`); trend model: `runs/vertex/<snapshot>-<time>/` (custom job), `runs/pipeline/<snapshot>-<time>/` (pipeline), `serving/latest/trends.json` (served by the trend API) | Live |
 | Service account | `vantagex-trends@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend model's Vertex AI custom job and pipeline (`src/trends/vertex`) | Live |
 | Service account | `vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of Cloud Run `vantagex-trend-api` | Live |
@@ -132,7 +133,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | Principal | Roles |
 |---|---|
 | 5 team members | Project Owner |
-| `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 6 secrets |
+| `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 6 secrets, `roles/storage.objectViewer` on the bucket with condition `stats-prefix` (objects under `stats/` only; **to grant**, see below) |
 | `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
 | `vantagex-trends` | `roles/storage.objectAdmin` on bucket `vantagex-ac215-pipelines`, `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
 | `vantagex-trend-api` | `roles/storage.objectViewer` on the bucket with condition `trends-serving-prefix` (objects under `trends/serving/` only) |
@@ -178,6 +179,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | env / secret `vantagex-demo-user-password` | `demo@vantagex.app` |
 | `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER`, `DB_ROLE` | env | `vantagex-ac-215:us-central1:vantagex-db`, `vantagex`, `vantagex-web@vantagex-ac-215.iam`, `vantagex_app` |
 | `BACKEND_URL` | env | `http://10.128.0.2:8080` (ML API on the VM; empty = demo retrieval and demo drafts) |
+| `FORMAT_STATS_URI` | env (`deploy/web.env.yaml`) | `gs://vantagex-ac215-data/stats/formats/latest.json` (overview format card, read at runtime with the service account's token, cached 1 h; empty or unreadable = the bundled `src/data/niche-formats.json`) |
 | `TREND_API_URL` | env (`deploy/web.env.yaml`) | `https://vantagex-trend-api-977384219102.us-central1.run.app` (trend API on Cloud Run; empty = demo trend suggestions). Public API, no secret |
 
 Local development: copy `src/frontend/.env.example` to `src/frontend/.env.local` (git-ignored).
@@ -247,7 +249,8 @@ Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` U
 | Services | `deploy/vm/compose.yaml` (chroma, api; ingest as a job), stored as instance metadata `vantagex-compose` |
 | Boot | `deploy/vm/startup.sh` (metadata `startup-script`): installs Docker, logs in to Artifact Registry, reads the Claude key from Secret Manager into `/var/lib/vantagex/.env`, starts chroma + api |
 | New API / ingest image | `gcloud compute instances add-metadata vantagex-ml --zone us-central1-a --metadata api-tag=$TAG,ingest-tag=$TAG` then `gcloud compute ssh vantagex-ml --zone us-central1-a --command "sudo google_metadata_script_runner startup"` |
-| Load a data snapshot | `deploy/vm/load-snapshot.sh <snapshot>` (copies `posts_flat.jsonl` from the DVC remote, runs ingest, restarts the API) |
+| Load a data snapshot | `deploy/vm/load-snapshot.sh <snapshot>` (copies `posts_flat.jsonl` from the DVC remote, runs ingest, restarts the API, then computes the format card's stats and uploads them to `gs://vantagex-ac215-data/stats/formats/latest.json` and `<snapshot>.json`; the web app shows them within an hour, no redeploy) |
+| Web app reads the format stats (once) | `gcloud storage buckets add-iam-policy-binding gs://vantagex-ac215-data --member=serviceAccount:vantagex-web@vantagex-ac-215.iam.gserviceaccount.com --role=roles/storage.objectViewer --condition='title=stats-prefix,expression=resource.name.startsWith("projects/_/buckets/vantagex-ac215-data/objects/stats/")'` |
 | Resize for ingest | Embedding is CPU-bound (torch uses one thread per physical core; e2-standard-2 has one). Before a full ingest: `gcloud compute instances stop vantagex-ml --zone us-central1-a && gcloud compute instances set-machine-type vantagex-ml --zone us-central1-a --machine-type n2-highcpu-16 && gcloud compute instances start vantagex-ml --zone us-central1-a`; afterwards the same with `e2-standard-2`. Services come back on boot. |
 | Retrieval example | `deploy/vm/retrieval-example.sh "<query>" [source_text] > docs/ms2/retrieval_example.md` |
 | Call the API locally | `gcloud compute ssh vantagex-ml --zone us-central1-a -- -L 8080:localhost:8080`, then `BACKEND_URL=http://localhost:8080` in `src/frontend/.env.local` |
