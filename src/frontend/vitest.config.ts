@@ -9,5 +9,20 @@ export default defineConfig({
       "server-only": path.resolve(__dirname, "src/test/empty.ts"),
     },
   },
-  test: { environment: "node", include: ["src/**/*.test.ts"] },
+  test: {
+    // Server code runs in "node"; component tests opt into a browser DOM with a `// @vitest-environment jsdom`
+    // comment at the top of the file.
+    environment: "node",
+    include: ["src/**/*.test.{ts,tsx}"],
+    // `npm run test:coverage` (used by CI): coverage of the app code, tests and test helpers excluded. CI fails
+    // below 50 % lines, the same rule as the Python components.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["src/**/*.test.{ts,tsx}", "src/test/**"],
+      reporter: ["text", "html", "json-summary"],
+      reportsDirectory: "coverage",
+      thresholds: { lines: 50 },
+    },
+  },
 });

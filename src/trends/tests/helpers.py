@@ -12,10 +12,12 @@ FIRST = CUTOFF - timedelta(weeks=N_WEEKS)
 
 
 def day(week: int, weekday: int = 2) -> str:
+    """ISO timestamp (noon UTC) for the given weekday of synthetic week `week`, counted from FIRST."""
     return f"{(FIRST + timedelta(weeks=week, days=weekday)).isoformat()}T12:00:00Z"
 
 
 def item(source: str, n: int, week: int, title: str = "", text: str = "", **extra) -> dict:
+    """A minimal collected-item dict for `source` with id `<source>-<n>` dated in week `week`; `extra` overrides fields."""
     row = {"source": source, "kind": "x", "item_id": f"{source}-{n}", "title": title, "text": text,
            "created_at": day(week), "queries": [], "tags": [], "extra": {}, "metrics": {}, "url": ""}
     row.update(extra)
@@ -23,6 +25,7 @@ def item(source: str, n: int, week: int, title: str = "", text: str = "", **extr
 
 
 def write_version(folder: Path, rows: list[dict], cleaned: bool = True, snapshot: str = "test0001") -> Path:
+    """Write rows as one <source>.jsonl.gz per source plus manifest.json (snapshot, cutoff, cleaning) into `folder`; returns it."""
     folder.mkdir(parents=True, exist_ok=True)
     by_source: dict[str, list[dict]] = {}
     for row in rows:

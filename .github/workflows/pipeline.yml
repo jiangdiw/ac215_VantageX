@@ -1,0 +1,48 @@
+# CI for the MS2 data pipeline containers: ingest (clean, label, chunk, embed into Chroma) and retrieve.
+# Their tests live in the repo-level tests/ folder and use the hash embedder (no model download).
+name: Ingest and retrieve
+
+on:
+  push:
+    paths:
+      - "src/ingest/**"
+      - "src/retrieve/**"
+      - "tests/**"
+      - ".flake8"
+      - ".github/workflows/pipeline.yml"
+      - ".github/workflows/python-component.yml"
+      - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
+  pull_request:
+    paths:
+      - "src/ingest/**"
+      - "src/retrieve/**"
+      - "tests/**"
+      - ".flake8"
+      - ".github/workflows/pipeline.yml"
+      - ".github/workflows/python-component.yml"
+      - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/python-component.yml
+    with:
+      component: ingest-retrieve
+      working-directory: .
+      lint-paths: src/ingest src/retrieve tests
+      test-command: unittest discover -s tests
+      coverage-source: src/ingest,src/retrieve
+      # The repo root has no pyproject.toml; the tests need only the standard library.
+      uv-args: --no-project
+      docker-images: >-
+        [{"name": "ingest", "context": "src/ingest", "file": "src/ingest/Dockerfile"},
+         {"name": "retrieve", "context": "src/retrieve", "file": "src/retrieve/Dockerfile"}]

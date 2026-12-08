@@ -53,7 +53,7 @@ async function Workspace() {
           label="Sources"
           icon={<BookText className="size-4" />}
           value={materials ? materials.length : "—"}
-          hint={materials ? `${publishable} publishable` : "Needs the ML API"}
+          hint={materials ? `${publishable} publishable` : "Unavailable"}
         />
         <StatTile label="Ideas checked" icon={<Search className="size-4" />} value={stats.ideasChecked} hint="Similar-post searches" />
         <StatTile

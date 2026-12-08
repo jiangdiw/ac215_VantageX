@@ -44,7 +44,7 @@ The MS2 infrastructure was committed on October 12 and merged into `main` as PR 
 | Area | Contents |
 |---|---|
 | Data | DVC with a GCS remote; Apify runner; source-independent `post.v1` schema with one adapter per source; snapshot crawl CLI; pilot snapshot `20261012-pilot-backfill` (30 accounts, 3,264 posts, cost $0.51); `account.v1` annotations. |
-| ML API (VM `vantagex-ml`) | FastAPI service with a peer index (Chroma), a personal index for uploaded PDFs, and grounded drafting with Claude. |
+| ML API (VM `vantagex-ml`) | FastAPI service with a peer index (Chroma) and grounded drafting with Claude; the user's own sources are stored as text in Cloud SQL and sent to the service per request. |
 | Web app (Cloud Run) | Next.js app with sign-in (Better Auth, Cloud SQL), retrieval page, draft generation, stored runs, and a demo mode on synthetic data. |
 | Docs | Infrastructure inventory, data workflow, GCP setup, UI spec, and a live retrieval example (`docs/ms2/retrieval_example.md`). |
 

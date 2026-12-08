@@ -78,12 +78,18 @@ Active item: `bg-surface-2` + `text-fg`; inactive: `text-muted`. The user menu l
 | Inputs | 40px height, `bg-surface-2`, label above (13px muted), inline error below in `text-danger`. |
 | Agent panel | `AgentMark` + "VantageX" + context chip; user messages right-aligned in `bg-surface-3`; agent messages plain text with the mark; an "Evidence" list of linked sources; composer at the bottom. |
 | Empty state | Icon in a circle, one-line title, one-sentence explanation, optional single action. |
+| Trending row | "Trending in AI" above the idea box: the trend model's top 3 names as outlined pills (neutral style, no gradient), a tooltip that explains the ranking, "as of <week>" from the API (or a "Demo data" badge). A pill's `title` gives the strongest reason. Click = fill the idea box with "Write a post about <name>", set Top 3, and run Search live on Bluesky. Hidden when the trend API is unreachable. |
+| Search buttons | Below the idea box, two `secondary` buttons: "Search among researchers" (researcher posts, with % match and the engagement baseline) and "Search live on Bluesky" (public Bluesky posts, no score). Both need at least 3 characters. Only the button that was clicked shows a spinner. The Top 3 / 5 / 10 selector applies to both. Draft stays `primary` and always uses researcher posts as context, whichever results are on screen. |
+| Post card | Two variants. `peer` (researcher post): shows % match and "× author's usual", with the masked handle and no link to the original post (see Content rules). `live` (Bluesky post): no % match and no baseline; shows the handle, date, text, counts and a "View on Bluesky" link. |
+| Result badge | "Live index" for researcher results, "Bluesky search" for live results, "Demo data" for demo results. |
 
 ## States
 
-- **Loading:** inline spinner in the triggering button; skeleton blocks (`bg-surface-3`) for streamed sections; keep previous results dimmed while refreshing.
+- **Loading:** inline spinner in the triggering button; skeleton blocks (`bg-surface-3`) for streamed sections; keep previous results dimmed while refreshing. With two search buttons, only the one that was clicked shows a spinner.
 - **Empty:** explain what will appear and how to get there.
+- **Empty search results:** researcher search shows "No similar posts found."; live search shows "No posts on Bluesky match this search."
 - **Error:** a bordered card with `text-danger`, plain-language message, no stack traces.
+- **Live search errors:** use the same card and plain language, for example "Live Bluesky search is unavailable right now." Status codes and server messages are not shown.
 - **Demo / illustrative:** label demo data ("Demo data", "Illustrative post and metrics") wherever it is shown.
 
 ## Content rules
@@ -91,10 +97,15 @@ Active item: `bg-surface-2` + `text-fg`; inactive: `text-muted`. The user menu l
 - Engagement is shown relative to the author's usual (e.g. "1.8× author's usual"), never as a bare "viral" score.
 - Retrieved peer posts are visible only to signed-in users. Public pages must not show full scraped post text:
   use the post id with a link to X (or the official X embed) instead (see the team's data terms position).
-- Retrieved peer posts never identify their author: handles (also of quoted posts) are masked to their first
+- Retrieved researcher posts (the peer index) never identify their author: handles (also of quoted posts) are masked to their first
   and last character (`s***r`), display names are not shown, draft rationales mask every @mention, and there
   is no link to the original post. Post text and media are shown. Done server-side in
   `src/frontend/src/lib/anonymize.ts`.
+- Live Bluesky search results (Search live on Bluesky, and clicking a trending name) are public posts from any account.
+  They show the handle and a link to the original post, as on Bluesky, and they are never used as draft references.
+  Checked on 2026-11-28: the Bluesky Terms of Service (last updated 2025-08-14) contain no restriction on displaying other
+  users' posts or linking to them. Not yet reviewed: the Community Guidelines and the Copyright Policy.
+- Trend suggestions are a ranking, not a prediction: say "Trending in AI", never "will be hot"; always show the week the scores describe.
 - Dates as `YYYY-MM-DD` in data views, `Mon D` in feeds. Large numbers with thousands separators.
 
 ## Accessibility

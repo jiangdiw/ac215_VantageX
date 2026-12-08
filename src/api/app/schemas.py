@@ -2,7 +2,7 @@
 src/frontend/src/lib/retrieval-contract.ts and src/frontend/src/lib/drafts-contract.ts."""
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class RetrieveRequest(BaseModel):
@@ -39,24 +39,34 @@ class RetrieveResponse(BaseModel):
     knn: Knn
 
 
-class MaterialChunk(BaseModel):
-    chunk_id: str
+MAX_SOURCES_CHARS = 100_000  # total text of the author's sources in one request; the web app fits to this
+
+
+class SourceText(BaseModel):
+    """One of the author's publishable sources, sent whole by the web app (which stores them)."""
+    material_id: str = Field(max_length=200)
+    title: str = Field(max_length=200)
+    text: str = Field(max_length=MAX_SOURCES_CHARS)
+
+
+class SourceInfo(BaseModel):
     material_id: str
     title: str
-    page: int
-    text: str
-    similarity: float
-    permission: Literal["publishable", "internal"]
+    chars: int
 
 
 class DraftRequest(BaseModel):
     idea: str = Field(min_length=10, max_length=4000)
     n: int = Field(default=3, ge=1, le=8)
     context_k: int = Field(default=5, ge=0, le=20)
-    material_ids: list[str] = Field(default_factory=list, max_length=20)
-    # Set by the web app's server (trusted caller) from the session; selects the personal index.
-    user_id: str | None = Field(default=None, max_length=200)
-    personal_k: int = Field(default=3, ge=0, le=10)
+    # The author's publishable sources as full text, chosen and sent by the web app (trusted caller).
+    sources: list[SourceText] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def _sources_fit(self):
+        if sum(len(s.text) for s in self.sources) > MAX_SOURCES_CHARS:
+            raise ValueError(f"sources are longer than {MAX_SOURCES_CHARS} characters in total")
+        return self
 
 
 class Draft(BaseModel):
@@ -64,13 +74,13 @@ class Draft(BaseModel):
     text: str
     rationale: str
     evidence_post_ids: list[str]
-    evidence_chunk_ids: list[str] = Field(default_factory=list)
+    evidence_source_ids: list[str] = Field(default_factory=list)  # ids of the author's sources the facts rely on
     score: float | None = None  # ranker score, from MS3
 
 
 class DraftEvidence(BaseModel):
     posts: list[RetrievedPost]
-    chunks: list[MaterialChunk]
+    sources: list[SourceInfo] = Field(default_factory=list)
 
 
 class DraftResponse(BaseModel):
@@ -79,11 +89,3 @@ class DraftResponse(BaseModel):
     data_version: str
     drafts: list[Draft]
     evidence: DraftEvidence
-
-
-class MaterialInfo(BaseModel):
-    material_id: str
-    title: str
-    permission: Literal["publishable", "internal"]
-    source: str
-    chunks: int

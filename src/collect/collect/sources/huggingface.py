@@ -11,7 +11,7 @@ we retry without it (the default fields already include likes, downloads, tags a
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from functools import partial
 from typing import Any
 

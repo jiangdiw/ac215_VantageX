@@ -1,4 +1,4 @@
-.PHONY: run up down test test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down lint test-catalog test-e2e test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -11,8 +11,36 @@ up:
 down:
 	docker compose down
 
-test:
+# Every Python component's tests (the frontend: make frontend-test; components connected: make test-cross)
+test: test-api test-trend-api test-trends test-collect test-crawl test-ingest-retrieve
+
+# ingest / retrieve container tests (tests/ at the repo root; plain python3, no environment needed)
+test-ingest-retrieve:
 	python3 -m unittest discover -s tests -v
+
+# Python lint, same rules and flake8 version as CI (config in .flake8)
+lint:
+	uvx flake8==7.1.1 src tests
+	python3 scripts/check_test_labels.py src tests
+	python3 scripts/test_catalog.py --check
+
+# Browser end-to-end tests (Playwright, real Chromium) against the whole app: a throwaway Postgres container, the trend
+# API, Chroma + ingest + ML API and the web app's production build (tests/e2e/run_e2e.py). Needs Docker, uv, Node 22.
+E2E_PG_PORT ?= 55432
+test-e2e:
+	docker rm -f vantagex-e2e-pg >/dev/null 2>&1 || true
+	docker run -d --rm --name vantagex-e2e-pg -e POSTGRES_PASSWORD=postgres -p $(E2E_PG_PORT):5432 postgres:16
+	npx --prefix src/frontend playwright install chromium
+	DATABASE_URL=postgres://postgres:postgres@127.0.0.1:$(E2E_PG_PORT)/postgres python3 tests/e2e/run_e2e.py; \
+		code=$$?; docker rm -f vantagex-e2e-pg >/dev/null; exit $$code
+
+# Regenerate docs/test_catalog.md (every test, its file, type and summary) after adding or changing tests
+test-catalog:
+	python3 scripts/test_catalog.py
+
+# Cross-component tests: trend model -> trend API -> frontend, ingest -> Chroma -> ML API -> frontend (needs uv; Node 22 for the frontend half)
+test-cross:
+	python3 -m unittest discover -s tests/cross_component -t tests/cross_component -v
 
 # trend API tests (synthetic trends.json)
 test-trend-api:
@@ -53,7 +81,7 @@ clean:
 	docker compose down -v
 
 # --- Data: crawl -> DVC -> GCS (see docs/data_workflow.md) ---
-ACCOUNTS ?= data/accounts/bluesky_50.txt
+ACCOUNTS ?= data/accounts/researchers_v4.txt
 CAP ?= 200
 
 # Crawls Bluesky in the crawl container (public API, no login). Writes raw pages and post.v2 files

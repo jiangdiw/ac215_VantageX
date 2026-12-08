@@ -1,4 +1,4 @@
-"""Generate the synthetic sample PDF used to exercise the personal index (extract -> chunk -> embed).
+"""Generate the synthetic sample PDF used to test the web app's PDF text extraction (src/frontend/src/lib/pdf-text.test.ts).
 
 Usage (src/api):  uv run --group dev python scripts/make_sample_material.py
 Writes ../../data/sample/materials/sample_lab_notes.pdf (synthetic text, safe to commit).

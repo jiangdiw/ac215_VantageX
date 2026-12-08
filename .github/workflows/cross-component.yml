@@ -1,0 +1,64 @@
+# Cross-component integration tests (tests/cross_component/): our components connected through their real interfaces.
+#   Trend chain: trend model (train + score) -> trends.json -> trend API -> web app trend client (vitest)
+#   Draft chain: ingest -> Chroma server -> ML API -> web app retrieval client + draft contract (vitest)
+# Runs when any component on either chain changes. Per-component workflows test each piece on its own; this one
+# fails when two pieces stop fitting together (file format, metadata layout, response schema). No secrets needed.
+name: Cross-component
+
+on:
+  push:
+    paths:
+      - "src/trends/**"
+      - "src/trend_api/**"
+      - "src/ingest/**"
+      - "src/api/**"
+      - "src/frontend/**"
+      - "data/sample/**"
+      - "tests/cross_component/**"
+      - ".github/workflows/cross-component.yml"
+  pull_request:
+    paths:
+      - "src/trends/**"
+      - "src/trend_api/**"
+      - "src/ingest/**"
+      - "src/api/**"
+      - "src/frontend/**"
+      - "data/sample/**"
+      - "tests/cross_component/**"
+      - ".github/workflows/cross-component.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  cross-component:
+    name: cross-component / trend chain + draft chain
+    runs-on: ubuntu-latest
+    env:
+      # The frontend half must run in CI (locally it is skipped when Node 22 is missing).
+      CROSS_REQUIRE_FRONTEND: "1"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # uv builds each component's own environment (trends, trend API, ML API) from its lock file.
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            src/trends/uv.lock
+            src/trend_api/uv.lock
+            src/api/uv.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm --prefix src/frontend ci --no-audit --no-fund
+      - name: Cross-component tests
+        run: python3 -m unittest discover -s tests/cross_component -t tests/cross_component -v

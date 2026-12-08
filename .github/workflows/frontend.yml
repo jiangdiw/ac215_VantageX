@@ -1,0 +1,93 @@
+# CI for the Next.js web app (src/frontend): ESLint, test labels, vitest with coverage (>= 50 %), production build,
+# container build. No database or API keys are needed: the database, session and backends are faked in the tests,
+# and the build prerenders without a DB.
+name: Frontend
+
+on:
+  push:
+    paths:
+      - "src/frontend/**"
+      # pdf-text.test.ts reads the synthetic sample PDF from here.
+      - "data/sample/materials/**"
+      - ".github/workflows/frontend.yml"
+      - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
+  pull_request:
+    paths:
+      - "src/frontend/**"
+      - "data/sample/materials/**"
+      - ".github/workflows/frontend.yml"
+      - "scripts/check_test_labels.py"
+      - "scripts/test_catalog.py"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: src/frontend
+
+jobs:
+  # Lint, unit tests and the production build share one job: they all need the same `npm ci`.
+  check:
+    name: frontend / lint + test + build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # Node 22 matches the Dockerfile; npm's download cache is keyed on the lock file.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - name: Install (exact versions from package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: ESLint
+        run: npm run lint
+      # Every test's comment must start with "<Type> test: <one sentence>" (see docs/testing.md).
+      - name: Test labels
+        run: python3 ../../scripts/check_test_labels.py src
+      - name: Test catalog is up to date
+        run: python3 ../../scripts/test_catalog.py --check
+      # Runs the tests with v8 coverage; fails below 50 % of lines (thresholds in vitest.config.ts). The numbers
+      # go to the run summary and the HTML report is uploaded.
+      - name: Tests with coverage (vitest, fails below 50 %)
+        run: npm run test:coverage
+      - name: Coverage summary
+        if: always()
+        run: |
+          node -e '
+            const t = require("./coverage/coverage-summary.json").total;
+            const row = (k) => `| ${k} | ${t[k].pct} % (${t[k].covered}/${t[k].total}) |`;
+            console.log(["### frontend: coverage", "| Metric | Covered |", "|---|---|",
+                         ...["lines", "statements", "functions", "branches"].map(row)].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage HTML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-frontend
+          path: src/frontend/coverage
+          if-no-files-found: ignore
+      - name: Production build (next build)
+        run: npm run build
+
+  # The container image still builds. Runs only after the checks above passed. Not pushed (MS5).
+  docker-build:
+    name: frontend / docker build
+    needs: check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: . # the build context path below is relative to the repo root
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker build
+        run: docker build -t "vantagex-frontend:${{ github.sha }}" src/frontend

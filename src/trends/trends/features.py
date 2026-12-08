@@ -19,7 +19,8 @@ from .config import Params
 from .load import Corpus
 
 FEATURE_COLUMNS = [
-    "z", "log_obs_recent", "log_obs_base", "share_recent_per_mille", "share_base_per_mille", "accel", "brand_new_here", "brand_new_anywhere",
+    "z", "log_obs_recent", "log_obs_base", "share_recent_per_mille", "share_base_per_mille", "accel",
+    "brand_new_here", "brand_new_anywhere",
     "age_weeks", "n_sources_cross", "n_sources_ever", "first_seen_here", "code_not_social",
     "log_cross_arxiv", "log_cross_hackernews", "log_cross_github", "log_cross_huggingface", "log_cross_bluesky",
     "src_arxiv", "src_hackernews", "src_github", "src_huggingface",
@@ -35,7 +36,7 @@ class Counts:
     mats: dict[str, np.ndarray]       # source -> (weeks x vocab) document counts
     docs: dict[str, np.ndarray]       # source -> all kept documents per week (denominator of shares)
     totals: dict[str, np.ndarray]     # source -> total documents per name over the window
-    first_week: dict[str, np.ndarray] # source -> first week index with a document (n_weeks if never)
+    first_week: dict[str, np.ndarray]  # source -> first week index with a document (n_weeks if never)
 
 
 def count(corpus: Corpus, params: Params) -> Counts:

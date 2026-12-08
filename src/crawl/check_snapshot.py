@@ -25,7 +25,8 @@ REQUEST_GAP_S = 0.5
 
 
 def sanity(can: Path) -> dict:
-    rows = [json.loads(line) for line in open(can / "posts_flat.jsonl", encoding="utf-8")]
+    with open(can / "posts_flat.jsonl", encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f]
     n = len(rows)
     per_author = Counter(r["author"] for r in rows)
     dates = sorted(r["created_at"] for r in rows if r["created_at"])
@@ -70,7 +71,8 @@ def main() -> None:
     if not (can / "posts_flat.jsonl").exists():
         raise SystemExit(f"no canonical snapshot at {can}")
 
-    uris = [json.loads(line)["uri"] for line in open(can / "posts.jsonl", encoding="utf-8")]
+    with open(can / "posts.jsonl", encoding="utf-8") as f:
+        uris = [json.loads(line)["uri"] for line in f]
     report = {
         "snapshot": args.snapshot,
         "checked_at": datetime.now(timezone.utc).isoformat(),

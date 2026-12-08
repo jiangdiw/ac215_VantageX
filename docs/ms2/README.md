@@ -14,7 +14,7 @@ How to read it:
 
 - **Green** boxes are scaffolded in this repo (ingest, ChromaDB, retrieve).
 - **Yellow** boxes are still to do for MS2 (Apify crawl, GCS + DVC, frontend, backend with demo mode).
-- **Grey dashed** boxes come in later milestones (ranker training, validation gate, scoring API, personal materials).
+- **Grey dashed** boxes come in later milestones (ranker training, validation gate, scoring API; personal materials became text stored in Postgres in MS4).
 
 What this repo runs today:
 

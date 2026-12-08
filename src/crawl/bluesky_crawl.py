@@ -111,10 +111,14 @@ def fetch_posts(handle: str, since: datetime, until: datetime, cap: int, pages_o
             created = bsky.parse_ts(item["post"]["record"].get("createdAt"))
             if created is None:
                 continue
+            # Reposts carry the original post's createdAt, which can be older than the window
+            # while the feed keeps going, so skip them before the date stop.
+            if bsky.is_repost(item) or bsky.is_reply(item):
+                continue
             if created < since:
                 stop = True
                 break
-            if bsky.is_repost(item) or bsky.is_reply(item) or created >= until:
+            if created >= until:
                 continue
             kept.append(item)
             if len(kept) >= cap:
@@ -133,6 +137,12 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def count_lines(path: Path) -> int:
+    """Number of lines in a text file, closing the file afterwards (used for the manifest's per-file line counts)."""
+    with open(path, encoding="utf-8") as f:
+        return sum(1 for _ in f)
 
 
 def day_start(d: date) -> datetime:
@@ -232,7 +242,7 @@ def write_canonical(args, handles, accounts_path, records, profiles, per_account
         "errors": errors,
         "files": {
             name: {"sha256": sha256_file(can_dir / name),
-                   "lines": sum(1 for _ in open(can_dir / name, encoding="utf-8"))}
+                   "lines": count_lines(can_dir / name)}
             for name in ("posts.jsonl", "posts_flat.jsonl", "accounts.jsonl")
         },
     }

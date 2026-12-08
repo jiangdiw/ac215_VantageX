@@ -3,11 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { readSession } from "@/lib/dal";
 import { MaterialError, deleteMaterial, updateMaterial } from "@/lib/materials";
 import { MaterialUpdate } from "@/lib/materials-contract";
-import { BackendError } from "@/lib/retrieval";
 
 function failure(err: unknown) {
   if (err instanceof MaterialError) return NextResponse.json({ error: err.message }, { status: err.status });
-  if (err instanceof BackendError) return NextResponse.json({ error: err.message }, { status: 502 });
   throw err;
 }
 

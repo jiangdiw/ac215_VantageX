@@ -1,3 +1,4 @@
+"""Tests for trends.categorize: unit tests, plus one isolation test of categorize.run with a fake LLM scorer."""
 import gzip
 import json
 
@@ -13,6 +14,7 @@ PARAMS = Params(n_weeks=N_WEEKS)
 
 
 def rows():
+    """Synthetic items: GRPOX in earlier arXiv/GitHub items (plus a later one and a Bluesky post), and 8 TabZoo arXiv titles."""
     out = [
         item("arxiv", 1, 3, title="GRPOX: an early method"),
         item("arxiv", 2, 4, title="More GRPOX results"),
@@ -26,6 +28,11 @@ def rows():
 
 
 def test_context_comes_only_from_items_before_the_first_candidate_week(tmp_path):
+    """Unit test: collect_contexts keeps only arXiv/GitHub items dated before a name's first candidate week, earliest first, at most 5.
+
+    Input: synthetic items around GRPOX, whose first candidate week is 10.
+    Why: later items would leak the future into the category feature, and Bluesky post text must never be used as context.
+    """
     version = write_version(tmp_path / "v", rows())
     ctx = categorize.collect_contexts(str(version), ["grpox", "tabzoo"], {"grpox": 10}, PARAMS, max_context=5)
     grpox = ctx["grpox"]
@@ -46,6 +53,12 @@ def fake_scorer(prompts):
 
 
 def test_run_writes_a_text_free_table_and_reuses_the_cache(tmp_path):
+    """Isolation test: categorize.run, with the LLM replaced by a fake scorer, writes a text-free category table and reuses its cache.
+
+    Checks: categories.parquet has one category per name and no text columns, contexts.jsonl.gz is written,
+    and a rerun categorizes nothing.
+    Why: the LLM step is slow, so cached names must not be scored again, and the shared table must not contain collected text.
+    """
     version = write_version(tmp_path / "v", rows())
     feats = tmp_path / "features"
     feats.mkdir()
@@ -61,11 +74,17 @@ def test_run_writes_a_text_free_table_and_reuses_the_cache(tmp_path):
         assert len([json.loads(line) for line in f]) == 2
 
     def must_not_run(prompts):
+        """Fake LLM scorer that fails the test if called, proving cached names are not categorized again."""
         raise AssertionError("cached names were categorized again")
     categorize.run(str(version), [str(feats)], str(out), params=PARAMS, scorer=must_not_run, log=lambda *_: None)
 
 
 def test_category_features_are_one_hot_and_zero_for_unknown_names():
+    """Unit test: add_features sets exactly one cat_<category> column to 1 for a categorized name and all zeros for an unknown name.
+
+    An unknown name is one with no category in the table.
+    Why: uncategorized names must not get NaN or a fake category when these columns are fed to the model.
+    """
     cands = pd.DataFrame({"name": ["a", "b", "c"]})
     cats = pd.DataFrame({"name": ["a", "b"], "category": ["model", "generic"]})
     out = categorize.add_features(cands, cats)
@@ -75,6 +94,10 @@ def test_category_features_are_one_hot_and_zero_for_unknown_names():
 
 
 def test_prompt_lists_every_category_letter():
+    """Unit test: build_prompt lists every lettered option from categorize.CATEGORIES and includes the given context line.
+
+    Why: a category missing from the prompt could never be chosen by the LLM.
+    """
     prompt = categorize.build_prompt("GRPOX", ["[arXiv paper] GRPOX: an early method"])
     for letter, _, _ in categorize.CATEGORIES:
         assert f"\n{letter}. " in prompt
