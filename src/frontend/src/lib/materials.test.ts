@@ -8,7 +8,7 @@ import { MAX_SOURCE_CHARS, MAX_SOURCES_PER_USER } from "./materials-contract";
 const getDb = vi.fn();
 vi.mock("@/db", () => ({ getDb: () => getDb() }));
 
-const { addMaterial, deleteMaterial, listMaterials, publishableTexts, updateMaterial } = await import("./materials");
+const { addMaterial, allSourceTexts, deleteMaterial, listMaterials, publishableTexts, updateMaterial } = await import("./materials");
 
 const USER = "user-1";
 const ID = "11111111-2222-4333-8444-555555555555";
@@ -207,5 +207,19 @@ describe("publishableTexts", () => {
   it("returns nothing when no requested id is valid", async () => {
     expect(await publishableTexts(USER, ["bogus"])).toEqual([]);
     expect(getDb).not.toHaveBeenCalled();
+  });
+});
+
+// allSourceTexts(): every source's text, for matching trends on the server. Isolation tests (database faked).
+describe("allSourceTexts", () => {
+  // Isolation test: allSourceTexts reads only the caller's sources, of both permissions, and maps them to id/title/text.
+  // Why: trend matching runs on the server for this user only; another user's sources must never be read.
+  it("returns all of the caller's sources and nobody else's", async () => {
+    const fake = useDb([{ id: ID, title: "Lab notes", content: "Text." }]);
+    expect(await allSourceTexts(USER)).toEqual([{ material_id: ID, title: "Lab notes", text: "Text." }]);
+    const where = fake.whereSql(0);
+    expect(where.sql).toContain('"user_id" = $1');
+    expect(where.sql).not.toContain("permission");
+    expect(where.params).toEqual([USER]);
   });
 });

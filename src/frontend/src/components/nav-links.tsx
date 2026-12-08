@@ -1,20 +1,39 @@
 "use client";
 
-import { BarChart3, BookText, LayoutDashboard, PenLine } from "lucide-react";
+import { BarChart3, BookText, LayoutDashboard, PenLine, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
 import { cx } from "./ui";
 
 export const NAV = [
   { href: "/overview", label: "Overview", icon: LayoutDashboard },
+  { href: "/trends", label: "Trend radar", icon: TrendingUp },
   { href: "/ideas", label: "Ideas and drafts", icon: PenLine },
   { href: "/library", label: "Source library", icon: BookText },
   { href: "/published", label: "Published", icon: BarChart3, soon: true },
 ] as const;
 
+/**
+ * Workspace navigation. The current path is runtime data on dynamic routes (e.g. /trends/[name]), so reading it sits
+ * inside Suspense; the fallback is the same list with nothing highlighted.
+ */
 export function NavLinks({ compact = false }: { compact?: boolean }) {
-  const pathname = usePathname();
+  return (
+    <Suspense fallback={<NavList compact={compact} pathname={null} />}>
+      <CurrentNav compact={compact} />
+    </Suspense>
+  );
+}
+
+/** The navigation with the current section highlighted. */
+function CurrentNav({ compact }: { compact: boolean }) {
+  return <NavList compact={compact} pathname={usePathname()} />;
+}
+
+/** The navigation links; `pathname` (or null when not known yet) decides which one is highlighted. */
+function NavList({ compact, pathname }: { compact: boolean; pathname: string | null }) {
   return (
     <nav aria-label="Workspace" className={cx(compact ? "flex gap-1" : "flex flex-col gap-0.5")}>
       {NAV.map((item) => {
@@ -41,7 +60,7 @@ export function NavLinks({ compact = false }: { compact?: boolean }) {
             </span>
           );
         }
-        const active = pathname === href || pathname.startsWith(`${href}/`);
+        const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
         return (
           <Link
             key={href}

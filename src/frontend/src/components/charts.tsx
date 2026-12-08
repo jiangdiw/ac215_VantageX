@@ -10,7 +10,8 @@ import { cx } from "./ui";
 
 const UP = "#3987e5"; // above usual (diverging pole)
 const DOWN = "#e66767"; // below usual (diverging pole)
-export const SERIES = ["#3987e5", "#d95926", "#199e70"]; // categorical slots 1-3, fixed order
+// Categorical slots, fixed order: 1-3 as validated; 4-5 (yellow, violet) for the trend page's one-line-per-platform chart.
+export const SERIES = ["#3987e5", "#d95926", "#199e70", "#c9a227", "#9b6dd6"];
 const GRID = "rgba(255,255,255,0.07)";
 const AXIS = "rgba(255,255,255,0.16)";
 
@@ -120,6 +121,26 @@ export function DivergingBars({ rows }: { rows: FormatRow[] }) {
 export type Series = { name: string; values: number[] };
 
 /** Multi-line chart (≤ 3 series) with a crosshair tooltip, legend and end labels. */
+/** Smallest vertical distance between two line-end labels (px, 11px text). */
+const LABEL_GAP = 12;
+
+/**
+ * Vertical positions for line-end labels so none overlap: labels keep their top-to-bottom order, each is at least
+ * `gap` below the one above, and the stack is pushed back up if it runs past `max`. Returns positions in input order.
+ */
+export function spreadLabels(ys: number[], gap: number, min: number, max: number): number[] {
+  const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y || a.i - b.i);
+  for (let k = 0; k < order.length; k++) {
+    order[k].y = Math.max(order[k].y, min, k ? order[k - 1].y + gap : min);
+  }
+  for (let k = order.length - 1; k >= 0; k--) {
+    order[k].y = Math.min(order[k].y, k < order.length - 1 ? order[k + 1].y - gap : max);
+  }
+  const out = new Array<number>(ys.length);
+  for (const o of order) out[o.i] = o.y;
+  return out;
+}
+
 export function LineChart({ labels, series, unit }: { labels: string[]; series: Series[]; unit: string }) {
   const [hover, setHover] = useState<number | null>(null);
   // Draw at the container's real width so text keeps its size on phones (no viewBox scaling).
@@ -135,10 +156,16 @@ export function LineChart({ labels, series, unit }: { labels: string[]; series: 
   const H = 210;
   const pad = { l: 32, r: 96, t: 10, b: 24 };
   const all = series.flatMap((s) => s.values);
-  const top = Math.ceil(Math.max(...all) / 10) * 10;
+  const top = Math.max(10, Math.ceil(Math.max(0, ...all) / 10) * 10); // at least 10, so all-zero series still draw
   const x = (i: number) => pad.l + (i / (labels.length - 1)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - v / top) * (H - pad.t - pad.b);
   const ticks = [0, top / 2, top];
+  const labelY = spreadLabels(
+    series.map((s) => y(s.values[s.values.length - 1] ?? 0) + 4),
+    LABEL_GAP,
+    pad.t + 4,
+    H - pad.b + 4,
+  );
 
   return (
     <div>
@@ -191,12 +218,7 @@ export function LineChart({ labels, series, unit }: { labels: string[]; series: 
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
-              <text
-                x={x(s.values.length - 1) + 8}
-                y={y(s.values[s.values.length - 1]) + 4}
-                fontSize="11"
-                fill="var(--vx-text-muted)"
-              >
+              <text x={x(s.values.length - 1) + 8} y={labelY[si]} fontSize="11" fill={SERIES[si]}>
                 {s.name}
               </text>
               {hover !== null && (

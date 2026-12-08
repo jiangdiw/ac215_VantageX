@@ -19,6 +19,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/dal", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/materials", () => ({ listMaterials: mocks.listMaterials }));
 vi.mock("@/lib/runs", () => ({ listDraftRuns: mocks.listDraftRuns, usageStats: mocks.usageStats }));
+// The trend radar is a client component with its own tests (trend-radar.test.tsx); here it is a placeholder.
+vi.mock("./trend-radar", () => ({ TrendRadar: () => "trend radar placeholder" }));
+// "For you" has its own tests (trends/page.test.tsx); here it only has to be placed with its overview settings.
+vi.mock("../trends/for-you-card", () => ({
+  ForYouCard: ({ limit, seeAll }: { limit: number; seeAll?: boolean }) => `for you placeholder ${limit} ${seeAll}`,
+}));
 vi.mock("next/link", async () => {
   const React = await import("react");
   return {
@@ -72,7 +78,8 @@ afterEach(() => {
 // Isolation tests of the overview dashboard (server component; session, sources and draft runs are faked).
 describe("OverviewPage", () => {
   // Isolation test: a new user sees a morning greeting with their first name, empty counters, 0/4 onboarding
-  // steps, no recent drafts, and both charts with their data labels.
+  // steps, no recent drafts, the format chart labeled with its snapshot, the trend radar, "For you", and "Your niche" from the
+  // profile (field from the stored niche, a link to add topics) and the peer snapshot.
   // Why: the dashboard is the landing page; a first-time user must get a clear path to the first steps.
   it("guides a new user", async () => {
     vi.setSystemTime(new Date("2026-12-01T14:00:00Z")); // 9:00 in New York
@@ -88,9 +95,14 @@ describe("OverviewPage", () => {
     expect(view.getByText("0/4")).toBeTruthy();
     expect(view.getByRole("link", { name: "Add a paper or notes" }).getAttribute("href")).toBe("/library");
     expect(view.getByText(/No drafts yet\./)).toBeTruthy();
-    expect(view.getByText("Live data")).toBeTruthy();
-    expect(view.getByText("Sample data")).toBeTruthy();
-    expect(view.getByRole("img", { name: /Agents, Evals, RL post-training/ })).toBeTruthy();
+    expect(view.queryByText("Live data")).toBeNull();
+    expect(view.getByText(`Snapshot ${"Nov 28, 2026"}`)).toBeTruthy();
+    expect(view.getByText("AI / ML research")).toBeTruthy();
+    expect(view.getByRole("link", { name: "Add topics" }).getAttribute("href")).toBe("/account");
+    expect(view.getByText("Peer accounts").nextElementSibling!.textContent).toBe("54");
+    expect(view.queryByText("Sample data")).toBeNull();
+    expect(view.getByText("trend radar placeholder")).toBeTruthy();
+    expect(view.getByText("for you placeholder 4 true")).toBeTruthy();
   });
 
   // Isolation test: an active user sees counts, the resonance as a ratio, completed steps struck through, and the

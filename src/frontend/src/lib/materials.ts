@@ -134,3 +134,17 @@ export async function publishableTexts(userId: string, ids: string[]): Promise<S
     .orderBy(material.createdAt);
   return rows.map((r) => ({ material_id: r.id, title: r.title, text: r.content }));
 }
+
+/**
+ * Title and text of every source the user has (publishable and internal), oldest first. Only for matching on the
+ * server (e.g. which trends appear in the user's sources); the text itself must not be sent anywhere.
+ */
+export async function allSourceTexts(userId: string): Promise<Array<{ material_id: string; title: string; text: string }>> {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: material.id, title: material.title, content: material.content })
+    .from(material)
+    .where(eq(material.userId, userId))
+    .orderBy(material.createdAt);
+  return rows.map((r) => ({ material_id: r.id, title: r.title, text: r.content }));
+}
