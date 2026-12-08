@@ -27,7 +27,6 @@ Copy `.env.example` to `.env.local` (git-ignored). Production values: [docs/infr
 | `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER`, `DB_ROLE` | Cloud SQL via the Node connector with IAM auth (your Google email locally) |
 | `DATABASE_URL` | Alternative: plain Postgres URL (overrides the Cloud SQL settings) |
 | `BACKEND_URL` | ML API base URL; unset = demo retrieval and demo drafts |
-| `FORMAT_STATS_URI` | `gs://` URI of the overview format card's stats (written by `deploy/vm/load-snapshot.sh`); unset or unreadable = bundled `src/data/niche-formats.json` |
 | `TREND_API_URL` | Trend API base URL (Cloud Run `vantagex-trend-api`); unset = demo trend suggestions |
 
 ## Database

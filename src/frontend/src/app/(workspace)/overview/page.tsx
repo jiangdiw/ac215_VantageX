@@ -32,17 +32,17 @@ function shortDate(yyyymmdd: string) {
 
 /**
  * "Your niche": the field and topics from the user's profile (Account page), and the peer snapshot the format card
- * and retrieval use (format stats written by src/ingest/format_stats.py for the snapshot loaded on the VM).
+ * and retrieval use (format stats the ML API serves for the snapshot its index holds; "—" when it is unreachable).
  */
 async function NicheFacts() {
   const [{ profile }, formats] = await Promise.all([getCurrentUser(), getFormatStats()]);
   const facts: Array<[string, ReactNode]> = [
     ["Field", NICHE_LABELS[profile.niche] ?? profile.niche],
     ["Topics", profile.topics.trim() || <Link href="/account" className="text-muted hover:text-fg">Add topics</Link>],
-    ["Peer accounts", formats.authors],
-    ["Labeled peer posts", formats.posts_labeled.toLocaleString()],
-    ["Peer snapshot", <span key="v" className="font-mono text-xs">{formats.data_version}</span>],
-    ["Refresh", <span key="r" className="text-subtle">On each snapshot load</span>],
+    ["Peer accounts", formats?.authors ?? "—"],
+    ["Labeled peer posts", formats?.posts_labeled.toLocaleString() ?? "—"],
+    ["Peer snapshot", <span key="v" className="font-mono text-xs">{formats?.data_version ?? "—"}</span>],
+    ["Refresh", <span key="r" className="text-subtle">{formats?.mode === "demo" ? "Demo data" : "With each peer snapshot"}</span>],
   ];
   return (
     <dl className="mt-3 space-y-2.5 text-sm">
@@ -59,12 +59,25 @@ async function NicheFacts() {
 /** The format card's body: median engagement vs the author's usual per post format, for the loaded peer snapshot. */
 async function FormatCard() {
   const formats = await getFormatStats();
+  const title = "What resonates in your niche, by format";
+  if (!formats) {
+    return (
+      <>
+        <SectionHeading title={title} description="Typical post vs its author's usual" />
+        <p className="mt-5 text-sm text-muted">
+          Format stats are not available right now: the peer index service is offline or has no stats for its snapshot.
+        </p>
+      </>
+    );
+  }
   return (
     <>
       <SectionHeading
-        title="What resonates in your niche, by format"
+        title={title}
         description={`Typical post vs its author's usual · ${formats.posts_labeled.toLocaleString()} peer posts`}
-        action={<Badge>Snapshot {shortDate(formats.data_version.slice(0, 8))}</Badge>}
+        action={
+          <Badge>{formats.mode === "demo" ? "Demo data" : `Snapshot ${shortDate(formats.data_version.slice(0, 8))}`}</Badge>
+        }
       />
       <div className="mt-5">
         <DivergingBars rows={formats.rows} />

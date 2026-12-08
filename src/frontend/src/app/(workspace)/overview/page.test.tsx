@@ -96,7 +96,8 @@ describe("OverviewPage", () => {
     expect(view.getByRole("link", { name: "Add a paper or notes" }).getAttribute("href")).toBe("/library");
     expect(view.getByText(/No drafts yet\./)).toBeTruthy();
     expect(view.queryByText("Live data")).toBeNull();
-    expect(view.getByText(`Snapshot ${"Nov 28, 2026"}`)).toBeTruthy();
+    // Without BACKEND_URL the format card and "Your niche" show the bundled demo stats, labelled as demo data.
+    expect(view.getAllByText("Demo data")).toHaveLength(2);
     expect(view.getByText("AI / ML research")).toBeTruthy();
     expect(view.getByRole("link", { name: "Add topics" }).getAttribute("href")).toBe("/account");
     expect(view.getByText("Peer accounts").nextElementSibling!.textContent).toBe("54");

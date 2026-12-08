@@ -89,3 +89,21 @@ class DraftResponse(BaseModel):
     data_version: str
     drafts: list[Draft]
     evidence: DraftEvidence
+
+
+class FormatRow(BaseModel):
+    """One post format of the format card: median engagement vs the author's usual, and the share above usual."""
+    format: str
+    posts: int
+    median_ratio: float
+    share_above: float
+
+
+class FormatStats(BaseModel):
+    """GET /stats/formats: the format card of the loaded peer snapshot (aggregates only, no post text)."""
+    data_version: str
+    computed_at: str
+    posts_kept: int
+    authors: int
+    posts_labeled: int
+    rows: list[FormatRow]
