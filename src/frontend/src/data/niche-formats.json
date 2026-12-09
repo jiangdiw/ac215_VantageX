@@ -1,12 +1,41 @@
 {
-  "data_version": "20261012-pilot-backfill",
-  "note": "Aggregates only. Median engagement vs the author's usual (exp of the median label y) per post format, over labeled posts of the pilot snapshot; computed with src/ingest/pipeline.py (clean, label). Correlational: format is not randomized.",
-  "posts_labeled": 2999,
+  "data_version": "20261128-bluesky-api",
+  "computed_at": "2026-12-08",
+  "note": "Aggregates only. Median engagement vs the author's usual (exp of the median label y) per post format, over labeled posts of the snapshot; computed with src/ingest/format_stats.py (same clean and label steps as ingest). Correlational: format is not randomized.",
+  "posts_input": 3667,
+  "posts_kept": 3212,
+  "authors": 54,
+  "posts_labeled": 2936,
   "rows": [
-    { "format": "Video or GIF", "posts": 214, "median_ratio": 1.93, "share_above": 0.706 },
-    { "format": "Text only", "posts": 519, "median_ratio": 1.13, "share_above": 0.53 },
-    { "format": "Image", "posts": 742, "median_ratio": 1.124, "share_above": 0.549 },
-    { "format": "Link", "posts": 136, "median_ratio": 0.937, "share_above": 0.493 },
-    { "format": "Quote post", "posts": 1388, "median_ratio": 0.876, "share_above": 0.433 }
+    {
+      "format": "Image",
+      "posts": 339,
+      "median_ratio": 1.08,
+      "share_above": 0.516
+    },
+    {
+      "format": "Text only",
+      "posts": 1113,
+      "median_ratio": 1.0,
+      "share_above": 0.487
+    },
+    {
+      "format": "Link",
+      "posts": 437,
+      "median_ratio": 1.0,
+      "share_above": 0.481
+    },
+    {
+      "format": "Quote post",
+      "posts": 1018,
+      "median_ratio": 0.956,
+      "share_above": 0.438
+    },
+    {
+      "format": "Video",
+      "posts": 29,
+      "median_ratio": 0.646,
+      "share_above": 0.345
+    }
   ]
 }

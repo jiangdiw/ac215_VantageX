@@ -4,7 +4,7 @@ import { TrendingUp } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Tooltip } from "@/components/tooltip";
-import { Badge, Skeleton } from "@/components/ui";
+import { Badge, Skeleton, cx } from "@/components/ui";
 import { TrendSuggestions, type TrendSuggestion } from "@/lib/trends-contract";
 
 type State = { status: "loading" } | { status: "ready"; data: TrendSuggestions } | { status: "hidden" };
@@ -47,13 +47,18 @@ export function TrendingRow({ onPick, disabled }: { onPick: (t: TrendSuggestion)
           key={t.name}
           type="button"
           disabled={disabled}
-          title={t.reason ? `Ranked high because: ${t.reason}` : undefined}
+          title={t.match ? `In your sources: ${t.match}` : t.reason ? `Ranked high because: ${t.reason}` : undefined}
           onClick={() => onPick(t)}
-          className="rounded-full border border-line px-3 py-1 text-xs text-fg transition-colors hover:border-line-strong hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45"
+          className={cx(
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs text-fg transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45",
+            t.match ? "border-accent/40 hover:border-accent/60" : "border-line hover:border-line-strong",
+          )}
         >
+          {t.match && <span className="size-1.5 rounded-full bg-accent" aria-label="In your sources" />}
           {t.display}
         </button>
       ))}
+      {data.items.some((t) => t.match) && <span className="text-xs text-subtle">• in your sources</span>}
       {data.mode === "demo" ? (
         <Badge>Demo data</Badge>
       ) : (

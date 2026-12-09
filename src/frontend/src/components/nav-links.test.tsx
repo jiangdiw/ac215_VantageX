@@ -29,6 +29,15 @@ describe("NavLinks", () => {
     expect(screen.getByRole("link", { name: "Source library" }).getAttribute("href")).toBe("/library");
   });
 
+  // Isolation test: a trend page (/trends/<name>) keeps "Trend radar" highlighted.
+  // Why: trend pages are reached from the radar; the sidebar must show which section they belong to.
+  it("marks Trend radar on a trend page", () => {
+    nav.pathname = "/trends/qwen3.8";
+    render(<NavLinks />);
+    expect(screen.getByRole("link", { name: "Trend radar" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Trend radar" }).getAttribute("href")).toBe("/trends");
+  });
+
   // Isolation test: the full sidebar shows "Published" as a disabled entry with a "Soon" tag, not as a link.
   // Why: the page is not ready; it must be visible as planned but not navigable from the menu.
   it("shows unreleased sections as disabled", () => {
@@ -46,7 +55,7 @@ describe("NavLinks", () => {
     nav.pathname = "/library";
     render(<NavLinks compact />);
     const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(3);
+    expect(links).toHaveLength(4);
     for (const l of links) expect(l.textContent).toBe("");
     expect(screen.getByTitle("Source library").getAttribute("aria-current")).toBe("page");
     expect(screen.queryByText("Published")).toBeNull();

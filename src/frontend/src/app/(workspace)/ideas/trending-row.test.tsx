@@ -42,6 +42,20 @@ function stubTrends(status: number, body: unknown) {
 
 // Isolation tests of TrendingRow with GET /api/trends faked.
 describe("TrendingRow", () => {
+  // Isolation test: a name found in the user's sources gets a marker, a tooltip saying where, and the row a legend.
+  // Why: users should see which trends touch their own work before they pick one.
+  it("marks names from the user's sources", async () => {
+    const data = trends();
+    data.items[0] = { ...data.items[0], match: "Paper (2×)" };
+    stubTrends(200, data);
+    render(<TrendingRow onPick={vi.fn()} disabled={false} />);
+    const chip = await screen.findByRole("button", { name: /Qwen3\.8/ });
+    expect(chip.getAttribute("title")).toBe("In your sources: Paper (2×)");
+    expect(screen.getByLabelText("In your sources")).toBeTruthy();
+    expect(screen.getByText("• in your sources")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "DSPy" }).getAttribute("title")).toBeNull();
+  });
+
   // Isolation test: the row loads the 3 suggestions with the week, and clicking one passes it to onPick.
   // Why: trending names are the one-click starting point for a post, so the right suggestion must reach the studio.
   it("shows suggestions and reports a pick", async () => {

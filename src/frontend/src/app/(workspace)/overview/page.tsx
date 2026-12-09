@@ -1,25 +1,93 @@
 import { ArrowRight, BookText, Check, FileText, Gauge, PenLine, Search, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 
-import { DivergingBars, LineChart } from "@/components/charts";
+import { DivergingBars } from "@/components/charts";
 import { Tooltip } from "@/components/tooltip";
 import { Badge, ButtonLink, Card, SectionHeading, Skeleton, StatTile, cx } from "@/components/ui";
-import formats from "@/data/niche-formats.json";
 import { getCurrentUser } from "@/lib/dal";
+import { getFormatStats } from "@/lib/format-stats";
 import { listMaterials } from "@/lib/materials";
+import { NICHE_LABELS } from "@/lib/niches";
 import { listDraftRuns, usageStats } from "@/lib/runs";
+
+import { ForYouCard } from "../trends/for-you-card";
+
+import { TrendRadar } from "./trend-radar";
 
 export const metadata: Metadata = { title: "Overview" };
 
-/** Illustrative only: the topic radar needs daily crawls (planned after MS2). */
-const SAMPLE_WEEKS = ["Aug 24", "Aug 31", "Sep 7", "Sep 14", "Sep 21", "Sep 28", "Oct 5", "Oct 12"];
-const SAMPLE_TOPICS = [
-  { name: "Agents", values: [18, 21, 24, 23, 29, 33, 38, 41] },
-  { name: "Evals", values: [22, 20, 23, 26, 25, 27, 26, 30] },
-  { name: "RL post-training", values: [12, 14, 13, 17, 19, 18, 22, 25] },
-];
+/** "20261128" -> "Nov 28, 2026"; anything else is returned unchanged. */
+function shortDate(yyyymmdd: string) {
+  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(yyyymmdd);
+  if (!m) return yyyymmdd;
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/**
+ * "Your niche": the field and topics from the user's profile (Account page), and the peer snapshot the format card
+ * and retrieval use (format stats the ML API serves for the snapshot its index holds; "—" when it is unreachable).
+ */
+async function NicheFacts() {
+  const [{ profile }, formats] = await Promise.all([getCurrentUser(), getFormatStats()]);
+  const facts: Array<[string, ReactNode]> = [
+    ["Field", NICHE_LABELS[profile.niche] ?? profile.niche],
+    ["Topics", profile.topics.trim() || <Link href="/account" className="text-muted hover:text-fg">Add topics</Link>],
+    ["Peer accounts", formats?.authors ?? "—"],
+    ["Labeled peer posts", formats?.posts_labeled.toLocaleString() ?? "—"],
+    ["Peer snapshot", <span key="v" className="font-mono text-xs">{formats?.data_version ?? "—"}</span>],
+    ["Refresh", <span key="r" className="text-subtle">{formats?.mode === "demo" ? "Demo data" : "With each peer snapshot"}</span>],
+  ];
+  return (
+    <dl className="mt-3 space-y-2.5 text-sm">
+      {facts.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-4">
+          <dt className="shrink-0 text-muted">{k}</dt>
+          <dd className="min-w-0 truncate text-right">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The format card's body: median engagement vs the author's usual per post format, for the loaded peer snapshot. */
+async function FormatCard() {
+  const formats = await getFormatStats();
+  const title = "What resonates in your niche, by format";
+  if (!formats) {
+    return (
+      <>
+        <SectionHeading title={title} description="Typical post vs its author's usual" />
+        <p className="mt-5 text-sm text-muted">
+          Format stats are not available right now: the peer index service is offline or has no stats for its snapshot.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <SectionHeading
+        title={title}
+        description={`Typical post vs its author's usual · ${formats.posts_labeled.toLocaleString()} peer posts`}
+        action={
+          <Badge>{formats.mode === "demo" ? "Demo data" : `Snapshot ${shortDate(formats.data_version.slice(0, 8))}`}</Badge>
+        }
+      />
+      <div className="mt-5">
+        <DivergingBars rows={formats.rows} />
+      </div>
+      <p className="mt-4 text-xs text-subtle">
+        Hover a bar for its post count; small formats are noisy. A hint, not a rule: authors choose formats.
+      </p>
+    </>
+  );
+}
 
 function hello() {
   const h = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "America/New_York" }));
@@ -175,37 +243,26 @@ export default function OverviewPage() {
         <Workspace />
       </Suspense>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="p-5">
-          <SectionHeading
-            title="What resonates in your niche, by format"
-            description={`Median engagement vs each author's usual · ${formats.posts_labeled.toLocaleString()} labeled posts`}
-            action={<Badge tone="success">Live data</Badge>}
-          />
-          <div className="mt-5">
-            <DivergingBars rows={formats.rows} />
-          </div>
-          <p className="mt-4 text-xs text-subtle">
-            Snapshot <span className="font-mono">{formats.data_version}</span>. Correlational: authors choose formats,
-            so this is a hint, not a rule.
-          </p>
+          <TrendRadar />
         </Card>
-        <Card className="p-5">
-          <SectionHeading
-            title="Topic momentum"
-            description="Posts per week in your niche mentioning each topic"
-            action={<Badge tone="warning">Sample data</Badge>}
-          />
-          <div className="mt-5">
-            <LineChart labels={SAMPLE_WEEKS} series={SAMPLE_TOPICS} unit="Posts per week" />
-          </div>
-          <p className="mt-4 text-xs text-subtle">
-            Illustrative numbers. The topic radar needs daily crawls and arrives after MS2.
-          </p>
-        </Card>
+        <div className="space-y-6">
+          <Card className="p-5">
+            <Suspense fallback={<Skeleton className="h-40" />}>
+              <ForYouCard limit={4} seeAll />
+            </Suspense>
+          </Card>
+          <Card className="p-5">
+            <SectionHeading title="Your niche" />
+            <Suspense fallback={<Skeleton className="mt-3 h-28" />}>
+              <NicheFacts />
+            </Suspense>
+          </Card>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card className="p-5">
           <SectionHeading
             title="Recent drafts"
@@ -223,25 +280,9 @@ export default function OverviewPage() {
           </div>
         </Card>
         <Card className="p-5">
-          <SectionHeading title="Your niche" />
-          <dl className="mt-3 space-y-2.5 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-muted">Field</dt>
-              <dd>AI / ML research</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted">Peer index</dt>
-              <dd className="font-mono text-xs">{formats.data_version}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted">Labeled peer posts</dt>
-              <dd className="tabular-nums">{formats.posts_labeled.toLocaleString()}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted">Refresh</dt>
-              <dd className="text-subtle">Manual snapshots · daily after MS2</dd>
-            </div>
-          </dl>
+          <Suspense fallback={<Skeleton className="h-48" />}>
+            <FormatCard />
+          </Suspense>
         </Card>
       </div>
     </div>

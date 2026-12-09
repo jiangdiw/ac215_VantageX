@@ -76,7 +76,7 @@ data/
 
 - Snapshot names: `YYYYMMDD-<purpose>`, e.g. `20261029-bluesky-api`.
 - `posts.jsonl` follows the canonical schema in [src/crawl/README.md](../src/crawl/README.md) (`post.v2`).
-- Ingest reads `posts_flat.jsonl`. `deploy/vm/load-snapshot.sh <snapshot>` copies it to the VM and sets `DATA_VERSION` to the snapshot name.
+- Ingest reads `posts_flat.jsonl`. `deploy/vm/load-snapshot.sh <snapshot>` copies it to the VM and sets `DATA_VERSION` to the snapshot name. Before that it runs `deploy/vm/peer-stats.sh <snapshot>`, which computes the overview's format card from the same file (`src/ingest/format_stats.py`, aggregates only) and stores it versioned at `gs://vantagex-ac215-data/peers/<snapshot>/format_stats.json`; the ML API serves the file of the snapshot its index holds (`GET /stats/formats`).
 
 ## Rules
 

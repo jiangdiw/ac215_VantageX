@@ -1,13 +1,15 @@
 """VantageX ML API.
 
 GET  /health    readiness: index size, data version, drafter in use
+GET  /stats/formats  the format card of the loaded peer snapshot (published to GCS by deploy/vm/peer-stats.sh)
 POST /retrieve  {query, k}                         -> similar peer posts + knn(x)
 POST /draft     {idea, n, context_k, sources: [{material_id, title, text}]}
                 -> candidate posts grounded in the author's publishable sources + similar peer posts
                 (the web app stores the sources and sends their text; this service keeps nothing per user)
 
 Internal service: only the web app calls it (server-side). Configuration via env:
-CHROMA_HOST, CHROMA_PORT, EMBED_MODEL, ANTHROPIC_API_KEY (unset = mock drafts), CLAUDE_MODEL, CLAUDE_EFFORT.
+CHROMA_HOST, CHROMA_PORT, EMBED_MODEL, ANTHROPIC_API_KEY (unset = mock drafts), CLAUDE_MODEL, CLAUDE_EFFORT,
+PEER_STATS_PREFIX (default gs://vantagex-ac215-data/peers).
 """
 from __future__ import annotations
 
@@ -22,7 +24,9 @@ from fastapi import FastAPI, HTTPException
 from .drafting import ClaudeDrafter, DraftError, MockDrafter
 from .embedder import get_embedder
 from .index import IndexNotReady, PeerIndex
-from .schemas import DraftEvidence, DraftRequest, DraftResponse, RetrieveRequest, RetrieveResponse, SourceInfo
+from .schemas import (DraftEvidence, DraftRequest, DraftResponse, FormatStats, RetrieveRequest, RetrieveResponse,
+                      SourceInfo)
+from .stats import FormatStatsStore, StatsNotFound
 
 log = logging.getLogger("vantagex.api")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -55,6 +59,8 @@ async def lifespan(app: FastAPI):
         app.state.index = PeerIndex(client, embedder, model)
     if not hasattr(app.state, "drafter"):
         app.state.drafter = make_drafter()
+    if not hasattr(app.state, "stats"):
+        app.state.stats = FormatStatsStore()
     log.info("ready: embed_model=%s drafter=%s", model, app.state.drafter.model or "mock")
     yield
 
@@ -70,6 +76,22 @@ def health():
     except IndexNotReady:
         size, version = 0, None
     return {"status": "ok", "index_size": size, "data_version": version, "drafter": app.state.drafter.model or "mock"}
+
+
+@app.get("/stats/formats", response_model=FormatStats)
+def format_stats():
+    """The format card of the snapshot the index holds: 503 without an index, 404 when its stats were not published."""
+    try:
+        version = app.state.index.data_version
+    except IndexNotReady as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        return app.state.stats.get(version)
+    except StatsNotFound as exc:
+        raise HTTPException(status_code=404, detail=f"no format stats for {version}; run deploy/vm/peer-stats.sh") from exc
+    except Exception as exc:  # GCS unreachable, no token, malformed file
+        log.warning("format stats for %s unavailable: %s", version, exc)
+        raise HTTPException(status_code=502, detail="format stats unavailable") from exc
 
 
 @app.post("/retrieve", response_model=RetrieveResponse)

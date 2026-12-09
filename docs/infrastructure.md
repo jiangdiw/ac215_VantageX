@@ -95,13 +95,14 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | Service account | `vantagex-web@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the web app | Live |
 | Service account | `vantagex-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the ML API | Live |
 | Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<tag>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
-| ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft` | Live |
+| ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft`, `/stats/formats` | Live |
 | Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
 | Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
 | Service account | `vantagex-collect@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend-data collector jobs; object admin on `gs://vantagex-ac215-data` limited to the `trends/` prefix (IAM condition), reads its three secrets | Live |
 | Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs | Live |
 | Cloud Run jobs | `collect-daily`, `collect-freeze`, `collect-check`, `collect-backfill` | us-central1 | Trend data collection from arXiv, Hacker News, GitHub, Hugging Face, Bluesky; image `collect:latest` (`src/collect`) | Live |
 | Cloud Scheduler | `collect-daily-trigger` (05:17 UTC), `collect-freeze-trigger` (Sun 09:47 UTC), `collect-check-trigger` (11:23 UTC) | us-central1 | Starts the jobs above | Live |
+| GCS prefix | `gs://vantagex-ac215-data/peers/` | | Peer-snapshot aggregates, no post text: `<snapshot>/format_stats.json` (one per snapshot, written by `deploy/vm/peer-stats.sh`); the ML API serves the one of the snapshot its index holds at `GET /stats/formats` | Pending (first run) |
 | GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`); trend model: `runs/vertex/<snapshot>-<time>/` (custom job), `runs/pipeline/<snapshot>-<time>/` (pipeline), `serving/latest/trends.json` (served by the trend API) | Live |
 | Service account | `vantagex-trends@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend model's Vertex AI custom job and pipeline (`src/trends/vertex`) | Live |
 | Service account | `vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of Cloud Run `vantagex-trend-api` | Live |
@@ -192,6 +193,7 @@ Set in `deploy/vm/compose.yaml`; `deploy/api.env.yaml` keeps the same values for
 | `CLAUDE_MODEL`, `CLAUDE_EFFORT` | compose | `claude-opus-5-5`, `medium` |
 | `CHROMA_HOST`, `CHROMA_PORT` | compose | `chroma`, `8000` (compose network) |
 | `EMBED_MODEL` | compose | `Qwen/Qwen3-Embedding-0.6B` |
+| `PEER_STATS_PREFIX` | default in code | `gs://vantagex-ac215-data/peers` (format stats per snapshot, read with the VM's service account, which already has `roles/storage.objectViewer` on the bucket) |
 | `API_TAG`, `INGEST_TAG` | instance metadata `api-tag`, `ingest-tag` → `.env` | git short sha of the image |
 
 ## API surface (web app)
@@ -247,7 +249,8 @@ Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` U
 | Services | `deploy/vm/compose.yaml` (chroma, api; ingest as a job), stored as instance metadata `vantagex-compose` |
 | Boot | `deploy/vm/startup.sh` (metadata `startup-script`): installs Docker, logs in to Artifact Registry, reads the Claude key from Secret Manager into `/var/lib/vantagex/.env`, starts chroma + api |
 | New API / ingest image | `gcloud compute instances add-metadata vantagex-ml --zone us-central1-a --metadata api-tag=$TAG,ingest-tag=$TAG` then `gcloud compute ssh vantagex-ml --zone us-central1-a --command "sudo google_metadata_script_runner startup"` |
-| Load a data snapshot | `deploy/vm/load-snapshot.sh <snapshot>` (copies `posts_flat.jsonl` from the DVC remote, runs ingest, restarts the API) |
+| Load a data snapshot | `deploy/vm/load-snapshot.sh <snapshot>` (copies `posts_flat.jsonl` from the DVC remote, runs ingest, restarts the API, after first publishing the snapshot's format stats with `deploy/vm/peer-stats.sh`) |
+| Publish format stats only | `deploy/vm/peer-stats.sh <snapshot>`: reads `posts_flat.jsonl` from the DVC remote, writes `gs://vantagex-ac215-data/peers/<snapshot>/format_stats.json` (aggregates only). The ML API serves it at `GET /stats/formats` once its index holds that snapshot; the web app caches it for an hour |
 | Resize for ingest | Embedding is CPU-bound (torch uses one thread per physical core; e2-standard-2 has one). Before a full ingest: `gcloud compute instances stop vantagex-ml --zone us-central1-a && gcloud compute instances set-machine-type vantagex-ml --zone us-central1-a --machine-type n2-highcpu-16 && gcloud compute instances start vantagex-ml --zone us-central1-a`; afterwards the same with `e2-standard-2`. Services come back on boot. |
 | Retrieval example | `deploy/vm/retrieval-example.sh "<query>" [source_text] > docs/ms2/retrieval_example.md` |
 | Call the API locally | `gcloud compute ssh vantagex-ml --zone us-central1-a -- -L 8080:localhost:8080`, then `BACKEND_URL=http://localhost:8080` in `src/frontend/.env.local` |

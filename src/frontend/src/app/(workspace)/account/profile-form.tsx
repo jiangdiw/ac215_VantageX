@@ -4,14 +4,9 @@ import { useActionState } from "react";
 
 import { updateProfile } from "@/app/actions/account";
 import { Button, Input, Label, Select, Spinner, Textarea } from "@/components/ui";
+import { NICHE_LABELS } from "@/lib/niches";
 import type { Profile } from "@/lib/profile-store";
 
-const NICHE_LABELS: Record<Profile["niche"], string> = {
-  ai_ml_research: "AI / ML research",
-  product: "Product management",
-  indie_builder: "Independent builder",
-  other: "Other",
-};
 
 export function ProfileForm({ profile, readOnly }: { profile: Profile; readOnly: boolean }) {
   const [state, action, pending] = useActionState(updateProfile, undefined);

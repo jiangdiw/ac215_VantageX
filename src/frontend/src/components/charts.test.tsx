@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DivergingBars, LineChart, type FormatRow } from "./charts";
+import { DivergingBars, LineChart, spreadLabels, type FormatRow } from "./charts";
 
 const ROWS: FormatRow[] = [
   { format: "Video or GIF", posts: 214, median_ratio: 1.93, share_above: 0.706 },
@@ -85,6 +85,24 @@ describe("LineChart", () => {
     expect(screen.getByText("50")).toBeTruthy(); // top tick = ceil(41 / 10) * 10
     expect(screen.getByText("Posts per week by week")).toBeTruthy();
     expect(screen.getAllByText("Agents").length).toBeGreaterThanOrEqual(3); // legend, end label, table header
+  });
+
+  // Unit test: line-end labels of lines that end close together are pushed apart, keep their order, and stay
+  // inside the plot.
+  // Why: on the trend radar several names often end near zero, and their labels were printed on top of each other.
+  it("spreads line-end labels that would overlap", () => {
+    expect(spreadLabels([100, 102, 104], 12, 0, 200)).toEqual([100, 112, 124]);
+    expect(spreadLabels([104, 100], 12, 0, 200)).toEqual([112, 100]);
+    expect(spreadLabels([198, 199, 200], 12, 0, 200)).toEqual([176, 188, 200]);
+    expect(spreadLabels([20, 150], 12, 0, 200)).toEqual([20, 150]);
+  });
+
+  // Unit test: series that are all zero still draw, with a 0-10 axis instead of a 0-0 one.
+  // Why: the trend radar can show a platform where a name had no mentions; dividing by a zero axis would give NaN paths.
+  it("keeps a 0-10 axis for all-zero series", () => {
+    const { container } = render(<LineChart labels={LABELS} series={[{ name: "Quiet", values: LABELS.map(() => 0) }]} unit="Mentions" />);
+    expect(screen.getByText("10")).toBeTruthy();
+    expect(container.innerHTML).not.toContain("NaN");
   });
 
   // Unit test: a container resize redraws the SVG at the new width, but never narrower than 300 px.
