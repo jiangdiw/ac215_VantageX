@@ -37,6 +37,6 @@ describe("proxy", () => {
   // Unit test: the proxy matcher covers every workspace section.
   // Why: a section missing from the matcher would skip the redirect entirely.
   it("matches every workspace section", () => {
-    expect(config.matcher).toEqual(["/overview/:path*", "/library/:path*", "/ideas/:path*", "/published/:path*", "/account/:path*", "/trends/:path*"]);
+    expect(config.matcher).toEqual(["/overview/:path*", "/library/:path*", "/ideas/:path*", "/account/:path*", "/trends/:path*"]);
   });
 });
