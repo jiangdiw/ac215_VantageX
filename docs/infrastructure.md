@@ -163,7 +163,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
   `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER` and have ADC (`gcloud auth application-default login`). No IP allowlist.
 - **Schema / migrations:** `src/frontend/src/db/schema.ts` → `npm run db:generate` → commit `src/frontend/drizzle/*.sql`
   → `npm run db:migrate`. Never edit an applied migration.
-- **Tables:** `user`, `session`, `account`, `verification` (Better Auth), `profile`, `retrieval_run`, `draft_run`, `material`, `bluesky_account` (encrypted app password per user), `published_post` (history of posts published to Bluesky).
+- **Tables:** `user`, `session`, `account`, `verification` (Better Auth), `profile`, `retrieval_run`, `draft_run`, `material`, `bluesky_account` (encrypted app password per user), `published_post` (history of posts published to Bluesky), `saved_draft` (drafts saved from Ideas, to publish later).
 - **Browse data:** `npm run db:studio` (Drizzle Studio) with the same env, or Cloud Console → SQL → vantagex-db → Cloud SQL Studio.
 - **Add a teammate as a DB user:** `gcloud sql users create <email> --instance=vantagex-db --type=cloud_iam_user`, then as
   `postgres`: `GRANT vantagex_app TO "<email>";` (see `src/frontend/scripts/db-bootstrap.sql`).
@@ -205,6 +205,7 @@ Set in `deploy/vm/compose.yaml`; `deploy/api.env.yaml` keeps the same values for
 | `GET/POST /api/auth/*` | — | Better Auth: email sign-up/in, Google OAuth + callback `/api/auth/callback/google`, link Google, sessions |
 | `POST /api/retrieve` | session | `{query, k}` → similar peer posts + knn; proxies to `BACKEND_URL/retrieve` or demo data; stored in `retrieval_run` |
 | `GET/PUT/DELETE /api/bluesky` | session (writes: not the demo account) | Connection to the user's own Bluesky account. PUT `{identifier, appPassword}` logs in first and stores the app password encrypted (table `bluesky_account`); GET returns only the handle; DELETE removes the connection |
+| `GET/POST /api/saved-drafts`, `DELETE /api/saved-drafts/[id]` | session (writes: not the demo account) | Drafts saved from the Ideas page (table `saved_draft`); each can be published or deleted |
 | `POST /api/bluesky/publish` | session (not the demo account) | Multipart `text`, `confirm=yes` (required), `media` (up to 4 JPEG/PNG/WebP images of 1 MB, or one MP4 of 30 MB). Posts to the user's own account with their app password, stores the post in `published_post`, returns its address. Media is sent on, not stored. Requests above 32 MB are refused |
 | `POST /api/search/live` | session | `{query, k}` → live Bluesky posts from `app.bsky.feed.searchPosts` (sort `top`, no similarity or baseline); uses `BSKY_IDENTIFIER` / `BSKY_APP_PASSWORD`; not stored |
 | `POST /api/drafts` | session | `{idea, n, context_k, material_ids}` → candidate posts; loads the user's publishable sources from the database and proxies to `BACKEND_URL/draft` with their text, or returns demo drafts; stored in `draft_run` |
@@ -243,7 +244,7 @@ gcloud run deploy vantagex-web --region us-central1 \
 `--set-secrets` **replaces** the whole list, so always pass all seven (leaving out the Google pair removes "Sign in with
 Google" from the live site; `--update-secrets` only adds). Database changes go first: from `src/frontend`,
 `npm run db:migrate` (needs a Google login that is a member of `vantagex_app`; the `material` table came with migration
-`0001`, the Bluesky tables with `0002`). Deploy the ML API before the web app, so the new web app's `sources` field is understood.
+`0001`, the Bluesky tables with `0002`, the `saved_draft` table with `0003`). Deploy the ML API before the web app, so the new web app's `sources` field is understood.
 Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` URL fails the auth origin check.
 
 ### ML VM (`vantagex-ml`)
