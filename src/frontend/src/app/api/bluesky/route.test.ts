@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getBlueskyStatus: vi.fn(),
   saveBlueskyAccount: vi.fn(),
   deleteBlueskyAccount: vi.fn(),
+  countPublishedPosts: vi.fn(),
 }));
 vi.mock("@/lib/dal", () => ({ readSession: mocks.readSession }));
 vi.mock("@/lib/bluesky-api", async (importOriginal) => ({
@@ -17,6 +18,7 @@ vi.mock("@/lib/bluesky-store", () => ({
   getBlueskyStatus: mocks.getBlueskyStatus,
   saveBlueskyAccount: mocks.saveBlueskyAccount,
   deleteBlueskyAccount: mocks.deleteBlueskyAccount,
+  countPublishedPosts: mocks.countPublishedPosts,
 }));
 
 const { GET, PUT, DELETE } = await import("./route");
@@ -59,7 +61,8 @@ describe("/api/bluesky", () => {
   // Why: the browser must be able to show the account without ever receiving the password.
   it("reports the connection without secrets", async () => {
     mocks.getBlueskyStatus.mockResolvedValue({ connected: true, handle: "ada.bsky.social" });
-    expect(await (await GET()).json()).toEqual({ connected: true, handle: "ada.bsky.social" });
+    mocks.countPublishedPosts.mockResolvedValue(2);
+    expect(await (await GET()).json()).toEqual({ connected: true, handle: "ada.bsky.social", published: 2 });
     expect(mocks.getBlueskyStatus).toHaveBeenCalledWith("u1");
   });
 

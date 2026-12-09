@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 
 import { getDb } from "@/db";
 import { blueskyAccount, publishedPost } from "@/db/schema";
@@ -51,6 +51,24 @@ export async function saveBlueskyAccount(userId: string, account: { handle: stri
 export async function deleteBlueskyAccount(userId: string) {
   const db = await getDb();
   await db.delete(blueskyAccount).where(eq(blueskyAccount.userId, userId));
+}
+
+/** How many posts this user has published from the workspace. */
+export async function countPublishedPosts(userId: string): Promise<number> {
+  const db = await getDb();
+  const [row] = await db.select({ n: count() }).from(publishedPost).where(eq(publishedPost.userId, userId));
+  return Number(row?.n ?? 0);
+}
+
+/** The user's most recent published posts, newest first. */
+export async function listPublishedPosts(userId: string, limit = 5) {
+  const db = await getDb();
+  return db
+    .select({ id: publishedPost.id, handle: publishedPost.handle, text: publishedPost.text, uri: publishedPost.uri, createdAt: publishedPost.createdAt })
+    .from(publishedPost)
+    .where(eq(publishedPost.userId, userId))
+    .orderBy(desc(publishedPost.createdAt))
+    .limit(limit);
 }
 
 export async function recordPublishedPost(row: {

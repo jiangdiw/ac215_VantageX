@@ -108,7 +108,7 @@ async function Workspace() {
   const [stats, materials] = await Promise.all([usageStats(user.userId), listMaterials(user.userId).catch(() => null)]);
   const publishable = materials?.filter((m) => m.permission === "publishable").length ?? 0;
   const steps = [
-    { label: "Set your X handle and topics", done: Boolean(user.profile.xHandle), href: "/account" },
+    { label: "Set your topics", done: Boolean(user.profile.topics), href: "/account" },
     { label: "Add a paper or notes", done: (materials?.length ?? 0) > 0, href: "/library" },
     { label: "Check an idea against your niche", done: stats.ideasChecked > 0, href: "/ideas" },
     { label: "Draft posts from an idea", done: stats.draftRuns > 0, href: "/ideas" },

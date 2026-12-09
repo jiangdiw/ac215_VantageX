@@ -31,7 +31,6 @@ describe("ProfileForm", () => {
     const user = userEvent.setup();
     render(<ProfileForm profile={PROFILE} readOnly={false} />);
     expect((screen.getByLabelText("Display name") as HTMLInputElement).value).toBe("Ada");
-    expect((screen.getByLabelText("X handle") as HTMLInputElement).value).toBe("ada_ml");
     expect((screen.getByLabelText("Niche") as HTMLSelectElement).value).toBe("product");
     expect(screen.getByRole("option", { name: "AI / ML research" })).toBeTruthy();
 

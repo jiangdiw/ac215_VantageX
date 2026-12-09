@@ -17,10 +17,8 @@ export function ProfileForm({ profile, readOnly }: { profile: Profile; readOnly:
           <Label htmlFor="displayName">Display name</Label>
           <Input id="displayName" name="displayName" defaultValue={profile.displayName} required maxLength={60} />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="xHandle">X handle</Label>
-          <Input id="xHandle" name="xHandle" defaultValue={profile.xHandle} placeholder="@yourhandle" maxLength={16} />
-        </div>
+        {/* The X handle field is gone; the stored value is kept as a hidden field so saving does not erase it. */}
+        <input type="hidden" name="xHandle" value={profile.xHandle} />
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="niche">Niche</Label>
           <Select id="niche" name="niche" defaultValue={profile.niche}>

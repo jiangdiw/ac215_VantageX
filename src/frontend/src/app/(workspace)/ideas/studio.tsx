@@ -15,6 +15,7 @@ import type { TrendSuggestion } from "@/lib/trends-contract";
 
 import { DraftResults, quote } from "./drafts";
 import { PostCard } from "./post-card";
+import { PublishHistory } from "./publish-history";
 import { SourcesPicker } from "./sources-picker";
 import { TrendingRow } from "./trending-row";
 
@@ -91,6 +92,10 @@ export function Studio({ initial }: { initial: StudioLink }) {
   const [materials, setMaterials] = useState<Material[] | null>(null);
   const [sources, setSources] = useState<string[]>(initial.source ? [initial.source] : []);
   const [history, setHistory] = useState<DraftRunSummary[] | null>(null);
+  /** Posts the user has published to Bluesky from this workspace (drives the Publish step). */
+  const [published, setPublished] = useState(0);
+  /** Bumped when saved drafts or published posts change, so the history card reloads. */
+  const [historyVersion, setHistoryVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(initial.run ? "open" : null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -151,6 +156,9 @@ export function Studio({ initial }: { initial: StudioLink }) {
       .then((r) => setMaterials(r.materials))
       .catch(() => setMaterials([]));
     loadHistory();
+    call<{ published: number }>("/api/bluesky")
+      .then((r) => setPublished(r.published))
+      .catch(() => setPublished(0));
     if (initial.run) restoreRun(initial.run);
   }, [loadHistory, restoreRun, initial.run]);
 
@@ -183,6 +191,12 @@ export function Studio({ initial }: { initial: StudioLink }) {
     setK(3);
     input.current?.focus();
     void search(starter, 3, "bluesky");
+  }
+
+  /** A post went out: update the Publish step and the history card. */
+  function publishedOne() {
+    setPublished((n) => n + 1);
+    setHistoryVersion((v) => v + 1);
   }
 
   /** New candidate posts for the current text, plus its similar posts if they are not on screen yet. */
@@ -218,7 +232,7 @@ export function Studio({ initial }: { initial: StudioLink }) {
     { label: "Idea", done: text.length >= 10 },
     { label: "Similar posts", done: Boolean(data && (data.query === text || data.query === liveQuery(text))) },
     { label: "Drafts", done: Boolean(drafts && drafts.idea === text) },
-    { label: "Publish", done: false },
+    { label: published > 0 ? `Published · ${published}` : "Publish", done: published > 0, href: "#drafts" },
   ];
 
   return (
@@ -342,7 +356,14 @@ export function Studio({ initial }: { initial: StudioLink }) {
           )}
           {drafts && busy !== "draft" && (
             <div className={cx(busy !== null && "opacity-60")}>
-              <DraftResults idea={drafts.idea} res={drafts.res} posts={posts} savedAt={drafts.savedAt} />
+              <DraftResults
+                idea={drafts.idea}
+                res={drafts.res}
+                posts={posts}
+                savedAt={drafts.savedAt}
+                onPublished={publishedOne}
+                onSaved={() => setHistoryVersion((v) => v + 1)}
+              />
             </div>
           )}
           {!data && !drafts && !error && busy === null && (
@@ -420,6 +441,8 @@ export function Studio({ initial }: { initial: StudioLink }) {
               Ranker scores per draft arrive in MS3.
             </p>
           </Card>
+
+          <PublishHistory version={historyVersion} onPublished={publishedOne} />
 
           <Card className="p-5">
             <div className="flex items-center justify-between">

@@ -13,7 +13,7 @@ type Status = { connected: boolean; handle: string | null };
  * edited; publishing is a second, explicit click (the server also requires confirm=yes). Attached media is sent
  * with the request and is not stored by us.
  */
-export function PublishDialog({ text, onClose }: { text: string; onClose: () => void }) {
+export function PublishDialog({ text, onClose, onPublished }: { text: string; onClose: () => void; onPublished?: () => void }) {
   const [body, setBody] = useState(text);
   const [files, setFiles] = useState<File[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
@@ -62,6 +62,7 @@ export function PublishDialog({ text, onClose }: { text: string; onClose: () => 
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? "Could not publish. Please try again.");
       setPosted({ url: json.url, handle: json.handle });
+      onPublished?.();
     } catch (err) {
       setError((err as Error).message);
     } finally {

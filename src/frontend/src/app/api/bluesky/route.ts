@@ -3,18 +3,19 @@ import { z } from "zod";
 
 import { BlueskyError, login } from "@/lib/bluesky-api";
 import { readSession } from "@/lib/dal";
-import { deleteBlueskyAccount, getBlueskyStatus, saveBlueskyAccount } from "@/lib/bluesky-store";
+import { countPublishedPosts, deleteBlueskyAccount, getBlueskyStatus, saveBlueskyAccount } from "@/lib/bluesky-store";
 
 const Connect = z.object({
   identifier: z.string().trim().min(3, "Enter your Bluesky handle, e.g. you.bsky.social").max(253),
   appPassword: z.string().trim().min(10, "Paste the app password from Bluesky settings").max(64),
 });
 
-/** GET /api/bluesky -> whether the signed-in user has connected a Bluesky account (no secrets). */
+/** GET /api/bluesky -> whether the signed-in user has connected a Bluesky account, and how many posts they published (no secrets). */
 export async function GET() {
   const user = await readSession();
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
-  return NextResponse.json(await getBlueskyStatus(user.userId));
+  const [status, published] = await Promise.all([getBlueskyStatus(user.userId), countPublishedPosts(user.userId)]);
+  return NextResponse.json({ ...status, published });
 }
 
 /**

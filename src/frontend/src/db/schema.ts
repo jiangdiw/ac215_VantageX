@@ -189,4 +189,19 @@ export const publishedPost = pgTable(
   (t) => [index("published_post_user_id_idx").on(t.userId, t.createdAt)],
 );
 
+/** Drafts the user chose to keep, to publish later from the Ideas page. */
+export const savedDraft = pgTable(
+  "saved_draft",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    idea: text("idea").notNull().default(""),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("saved_draft_user_id_idx").on(t.userId, t.createdAt)],
+);
+
 export const authSchema = { user, session, account, verification };

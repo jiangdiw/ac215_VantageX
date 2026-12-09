@@ -111,7 +111,7 @@ describe("OverviewPage", () => {
   // Why: these numbers summarize the user's progress; the resonance is stored as a log ratio and must be shown as ×.
   it("summarizes an active user's work", async () => {
     vi.setSystemTime(new Date("2026-12-01T20:00:00Z")); // 15:00 in New York
-    mocks.getCurrentUser.mockResolvedValue({ ...USER, profile: { ...USER.profile, displayName: "Countess Ada", xHandle: "ada" } });
+    mocks.getCurrentUser.mockResolvedValue({ ...USER, profile: { ...USER.profile, displayName: "Countess Ada", topics: "LLM evaluation" } });
     mocks.usageStats.mockResolvedValue(stats({ ideasChecked: 4, draftRuns: 1, draftsWritten: 3, avgKnn: Math.log(1.25) }));
     mocks.listMaterials.mockResolvedValue([SOURCE, { ...SOURCE, material_id: "m2", permission: "internal" }]);
     const runs: DraftRunSummary[] = [
@@ -129,7 +129,7 @@ describe("OverviewPage", () => {
     expect(view.getByText("1 draft run")).toBeTruthy();
     expect(tile(view, "Idea resonance")).toBe("1.25×");
     expect(view.getByText("4/4")).toBeTruthy();
-    expect(view.getByText("Set your X handle and topics").className).toContain("line-through");
+    expect(view.getByText("Set your topics").className).toContain("line-through");
     const recent = view.getByRole("link", { name: /Judges disagree on code review/ });
     expect(recent.getAttribute("href")).toBe("/ideas?run=r7");
     expect(recent.textContent).toContain("3 drafts · Nov 30 · claude-opus-5-5");

@@ -84,15 +84,24 @@ export function BlueskyForm() {
         <div className="space-y-1.5">
           <Label htmlFor="bsky-identifier">Bluesky handle</Label>
           <Input id="bsky-identifier" name="identifier" placeholder="you.bsky.social" autoComplete="username" required maxLength={253} />
+          <p className="text-xs leading-relaxed text-subtle">
+            Your handle as shown on your Bluesky profile, for example <span className="font-mono">you.bsky.social</span>.
+            Do not include the <span className="font-mono">@</span>.
+          </p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="bsky-app-password">App password</Label>
           <Input id="bsky-app-password" name="appPassword" type="password" autoComplete="off" required maxLength={64} />
+          <p className="text-xs leading-relaxed text-subtle">
+            This is not your Bluesky login password. In Bluesky, go to Settings, then Privacy and security, then App
+            passwords, and create one. It looks like <span className="font-mono">abcd-efgh-ijkl-mnop</span>. Copy the whole
+            code, including the dashes.
+          </p>
         </div>
       </fieldset>
       <p className="text-xs leading-relaxed text-subtle">
-        Create an app password at Bluesky under Settings, then App passwords. Use it here, never your main password. It is
-        stored encrypted and is used only to publish posts you confirm.
+        Never enter your main Bluesky password here. The app password is stored encrypted and is used only to publish
+        posts you confirm.
       </p>
       <div className="flex items-center gap-3">
         <Button type="submit" variant="secondary" disabled={pending}>
