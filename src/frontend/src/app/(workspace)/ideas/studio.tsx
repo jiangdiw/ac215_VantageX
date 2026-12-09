@@ -44,9 +44,9 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/** Sources → idea → similar posts → drafts → publish (soon): where the user is in the flow. */
-function FlowStrip({ steps }: { steps: Array<{ label: string; done: boolean; href?: string; soon?: boolean }> }) {
-  const current = steps.findIndex((s) => !s.done && !s.soon);
+/** Sources → idea → similar posts → drafts → publish: where the user is in the flow. */
+function FlowStrip({ steps }: { steps: Array<{ label: string; done: boolean; href?: string }> }) {
+  const current = steps.findIndex((s) => !s.done);
   return (
     <ol className="flex flex-wrap items-center gap-1.5 text-[13px]" aria-label="Progress">
       {steps.map((s, i) => {
@@ -65,7 +65,6 @@ function FlowStrip({ steps }: { steps: Array<{ label: string; done: boolean; hre
               <span className="text-[11px] tabular-nums">{i + 1}</span>
             )}
             {s.label}
-            {s.soon && <span className="text-[10px] tracking-wide uppercase">· soon</span>}
           </span>
         );
         return (
@@ -219,7 +218,7 @@ export function Studio({ initial }: { initial: StudioLink }) {
     { label: "Idea", done: text.length >= 10 },
     { label: "Similar posts", done: Boolean(data && (data.query === text || data.query === liveQuery(text))) },
     { label: "Drafts", done: Boolean(drafts && drafts.idea === text) },
-    { label: "Publish", done: false, soon: true },
+    { label: "Publish", done: false },
   ];
 
   return (

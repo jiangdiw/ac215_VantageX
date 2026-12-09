@@ -121,6 +121,7 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | `vantagex-google-client-secret` | Google OAuth client secret | `vantagex-web` |
 | `vantagex-anthropic-api-key` | Claude API key for drafting | `vantagex-api` (VM `.env`, read at boot) |
 | `vantagex-github-token` | GitHub fine-grained token (public repositories, read-only); has an expiry date | `vantagex-collect` |
+| `vantagex-bluesky-credential-key` | AES-256 key (32 random bytes, base64; `openssl rand -base64 32`) that encrypts each user's Bluesky app password. Changing it makes saved connections unreadable, so users would have to reconnect | `vantagex-web` |
 | `vantagex-bsky-identifier` | Bluesky handle used for search | `vantagex-collect`, `vantagex-web` (live search) |
 | `vantagex-bsky-app-password` | Bluesky app password (revocable) | `vantagex-collect`, `vantagex-web` (live search) |
 | `vantagex-wandb-api-key` | Weights & Biases API key (entity `xiaoruoqi01-harvard-university`, project `vantagex-trends`) | `vantagex-trends` (read by `trends/cloud.py` at train time) |
@@ -133,7 +134,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | Principal | Roles |
 |---|---|
 | 5 team members | Project Owner |
-| `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 6 secrets |
+| `vantagex-web` | `roles/cloudsql.client`, `roles/cloudsql.instanceUser`, `roles/logging.logWriter`, secret accessor on its 7 secrets |
 | `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
 | `vantagex-trends` | `roles/storage.objectAdmin` on bucket `vantagex-ac215-pipelines`, `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
 | `vantagex-trend-api` | `roles/storage.objectViewer` on the bucket with condition `trends-serving-prefix` (objects under `trends/serving/` only) |
@@ -162,7 +163,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
   `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER` and have ADC (`gcloud auth application-default login`). No IP allowlist.
 - **Schema / migrations:** `src/frontend/src/db/schema.ts` → `npm run db:generate` → commit `src/frontend/drizzle/*.sql`
   → `npm run db:migrate`. Never edit an applied migration.
-- **Tables:** `user`, `session`, `account`, `verification` (Better Auth), `profile`, `retrieval_run`, `draft_run`.
+- **Tables:** `user`, `session`, `account`, `verification` (Better Auth), `profile`, `retrieval_run`, `draft_run`, `material`, `bluesky_account` (encrypted app password per user), `published_post` (history of posts published to Bluesky).
 - **Browse data:** `npm run db:studio` (Drizzle Studio) with the same env, or Cloud Console → SQL → vantagex-db → Cloud SQL Studio.
 - **Add a teammate as a DB user:** `gcloud sql users create <email> --instance=vantagex-db --type=cloud_iam_user`, then as
   `postgres`: `GRANT vantagex_app TO "<email>";` (see `src/frontend/scripts/db-bootstrap.sql`).
@@ -179,6 +180,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | env / secret `vantagex-demo-user-password` | `demo@vantagex.app` |
 | `CLOUD_SQL_INSTANCE`, `DB_NAME`, `DB_IAM_USER`, `DB_ROLE` | env | `vantagex-ac-215:us-central1:vantagex-db`, `vantagex`, `vantagex-web@vantagex-ac-215.iam`, `vantagex_app` |
 | `BACKEND_URL` | env | `http://10.128.0.2:8080` (ML API on the VM; empty = demo retrieval and demo drafts) |
+| `BLUESKY_CREDENTIAL_KEY` | secret `vantagex-bluesky-credential-key` | — (encrypts users' Bluesky app passwords; unset = connecting and publishing return an error) |
 | `TREND_API_URL` | env (`deploy/web.env.yaml`) | `https://vantagex-trend-api-977384219102.us-central1.run.app` (trend API on Cloud Run; empty = demo trend suggestions). Public API, no secret |
 
 Local development: copy `src/frontend/.env.example` to `src/frontend/.env.local` (git-ignored).
@@ -202,6 +204,8 @@ Set in `deploy/vm/compose.yaml`; `deploy/api.env.yaml` keeps the same values for
 |---|---|---|
 | `GET/POST /api/auth/*` | — | Better Auth: email sign-up/in, Google OAuth + callback `/api/auth/callback/google`, link Google, sessions |
 | `POST /api/retrieve` | session | `{query, k}` → similar peer posts + knn; proxies to `BACKEND_URL/retrieve` or demo data; stored in `retrieval_run` |
+| `GET/PUT/DELETE /api/bluesky` | session (writes: not the demo account) | Connection to the user's own Bluesky account. PUT `{identifier, appPassword}` logs in first and stores the app password encrypted (table `bluesky_account`); GET returns only the handle; DELETE removes the connection |
+| `POST /api/bluesky/publish` | session (not the demo account) | Multipart `text`, `confirm=yes` (required), `media` (up to 4 JPEG/PNG/WebP images of 1 MB, or one MP4 of 30 MB). Posts to the user's own account with their app password, stores the post in `published_post`, returns its address. Media is sent on, not stored. Requests above 32 MB are refused |
 | `POST /api/search/live` | session | `{query, k}` → live Bluesky posts from `app.bsky.feed.searchPosts` (sort `top`, no similarity or baseline); uses `BSKY_IDENTIFIER` / `BSKY_APP_PASSWORD`; not stored |
 | `POST /api/drafts` | session | `{idea, n, context_k, material_ids}` → candidate posts; loads the user's publishable sources from the database and proxies to `BACKEND_URL/draft` with their text, or returns demo drafts; stored in `draft_run` |
 | `GET /api/trends` | session | The trend model's top 3 names for the "Trending in AI" row on the Ideas page: calls `TREND_API_URL/trends?view=lasting`, skips generic names (macOS, NumPy …), cached 5 minutes per instance; 502 when the trend API is down (the row then hides) |
@@ -232,14 +236,14 @@ gcloud run deploy vantagex-web --region us-central1 \
   --image us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web:$TAG \
   --service-account vantagex-web@vantagex-ac-215.iam.gserviceaccount.com \
   --env-vars-file deploy/web.env.yaml \
-  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest,GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest,BSKY_IDENTIFIER=vantagex-bsky-identifier:latest,BSKY_APP_PASSWORD=vantagex-bsky-app-password:latest \
+  --set-secrets BETTER_AUTH_SECRET=vantagex-better-auth-secret:latest,DEMO_USER_PASSWORD=vantagex-demo-user-password:latest,GOOGLE_CLIENT_ID=vantagex-google-client-id:latest,GOOGLE_CLIENT_SECRET=vantagex-google-client-secret:latest,BSKY_IDENTIFIER=vantagex-bsky-identifier:latest,BSKY_APP_PASSWORD=vantagex-bsky-app-password:latest,BLUESKY_CREDENTIAL_KEY=vantagex-bluesky-credential-key:latest \
   --network default --subnet default --vpc-egress private-ranges-only \
   --allow-unauthenticated --port 3000 --memory 1Gi --cpu 1 --min-instances 0 --max-instances 3
 ```
-`--set-secrets` **replaces** the whole list, so always pass all six (leaving out the Google pair removes "Sign in with
+`--set-secrets` **replaces** the whole list, so always pass all seven (leaving out the Google pair removes "Sign in with
 Google" from the live site; `--update-secrets` only adds). Database changes go first: from `src/frontend`,
 `npm run db:migrate` (needs a Google login that is a member of `vantagex_app`; the `material` table came with migration
-`0001`). Deploy the ML API before the web app, so the new web app's `sources` field is understood.
+`0001`, the Bluesky tables with `0002`). Deploy the ML API before the web app, so the new web app's `sources` field is understood.
 Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` URL fails the auth origin check.
 
 ### ML VM (`vantagex-ml`)
@@ -294,7 +298,7 @@ Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.
 |---|---|
 | Cloud SQL `db-f1-micro` + 10 GB SSD + backups | ~$10–12 / month |
 | GCS (~50 MB) | < $0.01 / month |
-| Secret Manager (10 secrets) | < $0.70 / month |
+| Secret Manager (11 secrets) | < $0.80 / month |
 | Cloud Run | pay per request; free tier covers development |
 | Vertex AI trend model | custom job ~$0.10 per run (e2-standard-8, ~20 min); pipeline ~$0.20–0.30 per run; nothing when idle |
 | VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |

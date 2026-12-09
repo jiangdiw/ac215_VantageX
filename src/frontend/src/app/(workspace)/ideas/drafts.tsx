@@ -9,6 +9,7 @@ import type { DraftResponse } from "@/lib/drafts-contract";
 import type { RetrievedPost } from "@/lib/retrieval-contract";
 
 import { formatRelative } from "./post-card";
+import { PublishDialog } from "./publish-dialog";
 
 export function quote(text: string, max = 60): string {
   const t = text.trim().replace(/\s+/g, " ");
@@ -51,6 +52,7 @@ export function DraftResults({
   /** Set when reopened from history. */
   savedAt?: string;
 }) {
+  const [publishing, setPublishing] = useState<string | null>(null);
   const sourceById = new Map(res.evidence.sources.map((s) => [s.material_id, s]));
   const usedSources = res.evidence.sources.length;
   return (
@@ -76,7 +78,7 @@ export function DraftResults({
         <span>
           {res.drafts.length} new posts in different angles. Facts come only from your idea
           {usedSources > 0 && ` and ${usedSources} source${usedSources === 1 ? "" : "s"} you added`}; similar posts shaped
-          the format, not the content. Nothing is posted.
+          the format, not the content. Nothing is posted until you press Publish.
         </span>
       </p>
       {res.sources_cut.length > 0 && (
@@ -92,7 +94,12 @@ export function DraftResults({
               {String.fromCharCode(65 + i)}
             </span>
             <p className="min-w-0 flex-1 whitespace-pre-line text-[15px] leading-relaxed">{d.text}</p>
-            <CopyButton text={d.text} />
+            <div className="flex shrink-0 items-center gap-1">
+              <CopyButton text={d.text} />
+              <Button size="sm" variant="secondary" onClick={() => setPublishing(d.text)}>
+                Publish
+              </Button>
+            </div>
           </div>
           <div className="mt-3 space-y-2 pl-9 text-[13px]">
             <p className="text-muted">{d.rationale}</p>
@@ -132,6 +139,7 @@ export function DraftResults({
           </div>
         </Card>
       ))}
+      {publishing !== null && <PublishDialog text={publishing} onClose={() => setPublishing(null)} />}
     </section>
   );
 }
