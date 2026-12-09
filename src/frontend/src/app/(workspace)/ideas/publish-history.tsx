@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Card, Skeleton } from "@/components/ui";
@@ -15,6 +16,8 @@ export function PublishHistory({ version, onPublished }: { version: number; onPu
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [publishing, setPublishing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The draft whose delete is in flight: its buttons stay disabled so a double click cannot send two deletes. */
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -33,12 +36,20 @@ export function PublishHistory({ version, onPublished }: { version: number; onPu
 
   async function remove(id: string) {
     setError(null);
-    const res = await fetch(`/api/saved-drafts/${id}`, { method: "DELETE" });
-    if (!res.ok) {
+    setDeleting(id);
+    try {
+      const res = await fetch(`/api/saved-drafts/${id}`, { method: "DELETE" });
+      // 404 means the draft is already gone (for example, deleted by an earlier click): treat it as removed.
+      if (!res.ok && res.status !== 404) {
+        setError("Could not delete that draft. Please try again.");
+        return;
+      }
+      setDrafts((list) => list?.filter((d) => d.id !== id) ?? null);
+    } catch {
       setError("Could not delete that draft. Please try again.");
-      return;
+    } finally {
+      setDeleting(null);
     }
-    setDrafts((list) => list?.filter((d) => d.id !== id) ?? null);
   }
 
   return (
@@ -55,11 +66,11 @@ export function PublishHistory({ version, onPublished }: { version: number; onPu
               <li key={d.id} className="rounded-lg px-2 py-2 hover:bg-surface-2">
                 <p className="line-clamp-2 text-sm">{d.text}</p>
                 <div className="mt-1 flex items-center gap-3 text-xs text-subtle">
-                  <button type="button" className="underline" onClick={() => setPublishing(d.text)}>
+                  <button type="button" className="underline disabled:opacity-50" disabled={deleting !== null} onClick={() => setPublishing(d.text)}>
                     Publish
                   </button>
-                  <button type="button" className="underline" onClick={() => remove(d.id)}>
-                    Delete
+                  <button type="button" className="underline disabled:opacity-50" disabled={deleting !== null} onClick={() => remove(d.id)}>
+                    {deleting === d.id ? "Deleting…" : "Delete"}
                   </button>
                 </div>
               </li>
@@ -74,7 +85,12 @@ export function PublishHistory({ version, onPublished }: { version: number; onPu
       </Card>
 
       <Card className="p-5">
-        <h2 className="text-sm font-medium">Published</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-medium">Published</h2>
+          <Link href="/published" className="text-xs text-subtle underline">
+            View all
+          </Link>
+        </div>
         {posts === null ? (
           <Skeleton className="mt-3 h-9" />
         ) : posts.length === 0 ? (

@@ -44,7 +44,7 @@ describe("NavLinks", () => {
     nav.pathname = "/library";
     render(<NavLinks compact />);
     const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(4);
+    expect(links).toHaveLength(5);
     for (const l of links) expect(l.textContent).toBe("");
     expect(screen.getByTitle("Source library").getAttribute("aria-current")).toBe("page");
   });

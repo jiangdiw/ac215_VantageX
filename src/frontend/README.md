@@ -46,7 +46,7 @@ src/
 ├── app/
 │   ├── signin/                 Google, email + password (sign in / create account), demo
 │   ├── (workspace)/            signed-in area, shared AppShell
-│   │   ├── overview/ library/ ideas/ experiments/ account/
+│   │   ├── overview/ library/ ideas/ published/ experiments/ account/
 │   ├── actions/                Server Actions: auth.ts (demo sign-in, sign out), account.ts (profile, set password)
 │   └── api/                    auth/[...all] (Better Auth), retrieve, search/live, drafts (POST), trends (GET), bluesky (GET, PUT, DELETE), bluesky/publish (POST), health (GET)
 ├── components/                 ui.tsx (primitives), app-shell.tsx, nav-links.tsx

@@ -232,7 +232,7 @@ export function Studio({ initial }: { initial: StudioLink }) {
     { label: "Idea", done: text.length >= 10 },
     { label: "Similar posts", done: Boolean(data && (data.query === text || data.query === liveQuery(text))) },
     { label: "Drafts", done: Boolean(drafts && drafts.idea === text) },
-    { label: published > 0 ? `Published · ${published}` : "Publish", done: published > 0, href: "#drafts" },
+    { label: published > 0 ? `Published · ${published}` : "Publish", done: published > 0 },
   ];
 
   return (

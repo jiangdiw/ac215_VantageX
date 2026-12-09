@@ -1,6 +1,6 @@
 "use client";
 
-import { BookText, LayoutDashboard, PenLine, TrendingUp } from "lucide-react";
+import { BookText, LayoutDashboard, PenLine, Send, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
@@ -12,6 +12,7 @@ export const NAV = [
   { href: "/trends", label: "Trend radar", icon: TrendingUp },
   { href: "/ideas", label: "Ideas and drafts", icon: PenLine },
   { href: "/library", label: "Source library", icon: BookText },
+  { href: "/published", label: "Published", icon: Send },
 ] as const;
 
 /**

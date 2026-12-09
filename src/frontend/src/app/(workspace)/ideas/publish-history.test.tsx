@@ -45,6 +45,16 @@ describe("PublishHistory", () => {
     expect(fn.mock.calls.some(([url, init]) => url === "/api/saved-drafts/d1" && (init as RequestInit)?.method === "DELETE")).toBe(true);
   });
 
+  // Isolation test: a draft that is already gone (404, for example after a double click) disappears without an error.
+  // Why: the first delete already worked; showing "could not delete" would mislead the user.
+  it("treats an already deleted draft as removed", async () => {
+    mockApi([{ id: "d1", text: "Saved idea draft", idea: "", createdAt: "2026-12-08T00:00:00.000Z" }], [], 404);
+    render(<PublishHistory version={0} onPublished={() => undefined} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Save a draft to keep it here and publish it later.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   // Isolation test: when there is nothing saved or published, the card says what it is for.
   // Why: an empty card should explain itself rather than look broken.
   it("explains an empty history", async () => {
