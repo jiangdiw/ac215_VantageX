@@ -638,9 +638,9 @@ Every test in the repository (647 test functions), where it lives and what kind 
 
 | Test | Type | What it does |
 |---|---|---|
-| [`guides a new user`](../src/frontend/src/app/(workspace)/overview/page.test.tsx#L84) | Isolation | A new user sees a morning greeting with their first name, empty counters, 0/4 onboarding steps, no recent drafts, the format chart labeled with its snapshot, the trend radar, "For you", and "Your niche" from the profile (field from the stored niche, a link to add topics) and the peer snapshot. |
-| [`summarizes an active user's work`](../src/frontend/src/app/(workspace)/overview/page.test.tsx#L112) | Isolation | An active user sees counts, the resonance as a ratio, completed steps struck through, and the recent draft runs linking back to the studio, greeted by display name in the afternoon. |
-| [`degrades when sources are unavailable`](../src/frontend/src/app/(workspace)/overview/page.test.tsx#L143) | Isolation | When the source library cannot be read, the Sources tile shows "—" and "Unavailable" while the rest of the page still renders, with an evening greeting and plural draft runs. |
+| [`guides a new user`](../src/frontend/src/app/(workspace)/overview/page.test.tsx#L87) | Isolation | A new user sees a morning greeting with their first name, empty counters, 0/5 onboarding steps, no recent drafts, the format chart labeled with its snapshot, the trend radar, "For you", and "Your niche" from the profile (field from the stored niche, a link to add topics) and the peer snapshot. |
+| [`summarizes an active user's work`](../src/frontend/src/app/(workspace)/overview/page.test.tsx#L115) | Isolation | An active user sees counts, the resonance as a ratio, completed steps struck through, and the recent draft runs linking back to the studio, greeted by display name in the afternoon. |
+| [`degrades when sources are unavailable`](../src/frontend/src/app/(workspace)/overview/page.test.tsx#L146) | Isolation | When the source library cannot be read, the Sources tile shows "—" and "Unavailable" while the rest of the page still renders, with an evening greeting and plural draft runs. |
 
 ### `src/frontend/src/app/(workspace)/overview/trend-radar.test.tsx`
 
