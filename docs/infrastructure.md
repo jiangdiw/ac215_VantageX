@@ -1,8 +1,7 @@
 # Infrastructure
 
 Single source of truth for every cloud resource, container and environment variable.
-Update this page whenever a resource is created, renamed or removed. Data procedures: [data_workflow.md](data_workflow.md);
-project-level GCP setup: [gcp_setup.md](gcp_setup.md).
+Update this page whenever a resource is created, renamed or removed. Data procedures and the GCP project / bucket: [data_workflow.md](data_workflow.md).
 
 ## Architecture
 
@@ -35,6 +34,9 @@ flowchart LR
 - The browser talks only to the web app. The web app is the only writer of user data (Postgres) and calls the ML API server-side.
 - The ML API never touches user tables; it returns results, the web app stores them (`retrieval_run`, `draft_run`).
 - Raw and canonical post data live only in the private bucket (DVC); Chroma is a derived index that can be rebuilt from it.
+- Since MS5 the web app and the trend API also run on a GKE cluster (second deployment of the same images, same database),
+  and a merge to `main` deploys to it automatically. The diagrams and the reasoning are in
+  [application_design.md](../application_design.md#3-solution-architecture).
 
 ## RAG design
 
@@ -97,7 +99,6 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | Cloud Run service | `vantagex-web` · **https://vantagex-web-977384219102.us-central1.run.app** | us-central1 | Next.js app; image `web:<tag>`; 1 vCPU / 1 GiB, 0–3 instances; Direct VPC egress (network `default`, private ranges only) to reach the ML API | Live |
 | ML API | container `api` on VM `vantagex-ml`, `http://10.128.0.2:8080` (VPC only) | us-central1-a | FastAPI: `/retrieve`, `/draft`, `/stats/formats` | Live |
 | Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
-| Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
 | Service account | `vantagex-collect@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend-data collector jobs; object admin on `gs://vantagex-ac215-data` limited to the `trends/` prefix (IAM condition), reads its three secrets | Live |
 | Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs and, once deployed, the job `trends-retrain` (`roles/run.invoker` on each job) | Live |
 | Cloud Run jobs | `collect-daily`, `collect-freeze`, `collect-check`, `collect-backfill` | us-central1 | Trend data collection from arXiv, Hacker News, GitHub, Hugging Face, Bluesky; image `collect:latest` (`src/collect`) | Live |
@@ -274,6 +275,12 @@ The web pods read the same database and secrets as Cloud Run: Cloud SQL through 
 stay on the VM; the pods call `http://10.128.0.2:8080`. Database migrations still go first (`npm run db:migrate`).
 Details and the scaling demonstration: [ms5/kubernetes.md](ms5/kubernetes.md).
 
+**Normally nobody runs these commands: a merge to `main` deploys.** `.github/workflows/deploy.yml` builds `web` and
+`trend-api` for the merged commit, pushes them, applies `deploy/k8s` with those tags and waits for the rollout
+([ms5/ci_cd.md](ms5/ci_cd.md#deployment-to-gke)). **Do not run `make k8s-deploy` or `kubectl apply -k deploy/k8s`
+without `WEB_TAG` / `TREND_API_TAG`:** `deploy/k8s/kustomization.yaml` pins older tags, so a bare apply rolls the live
+cluster back to them.
+
 ### ML VM (`vantagex-ml`)
 
 | What | How |
@@ -332,4 +339,3 @@ Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.
 | GKE Autopilot `vantagex-gke` | cluster fee ~$0.10 / hour (the first cluster of a billing account is free) + pods (3 × 0.25 vCPU / 0.5 GiB ≈ $0.04 / hour) + load balancer and static IP ≈ $0.03 / hour; delete the cluster after the course |
 | Vertex AI trend model | custom job ~$0.10 per run (e2-standard-8, ~20 min); pipeline ~$0.20–0.30 per run; nothing when idle |
 | VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |
-| Apify Starter | not used since 2026-10-29 (personal plan) |

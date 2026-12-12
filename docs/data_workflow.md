@@ -13,6 +13,16 @@ make data-pull dvc pull: any teammate gets the files referenced by the checked-o
 Raw and canonical data never go into git (`data/.gitignore`). Git only stores the `.dvc` pointers (content hashes).
 Each snapshot has its own pair of pointers, so a snapshot can be pushed, verified and deleted on its own.
 
+## The GCP project and the bucket
+
+| Item | Value |
+|---|---|
+| Project | `VantageX - AC 215`, ID `vantagex-ac-215`, organization `harvard.edu` (every resource: [infrastructure.md](infrastructure.md)) |
+| Bucket | `gs://vantagex-ac215-data` (us multi-region, Standard, uniform access, public access prevention on) |
+| DVC remote | `gs://vantagex-ac215-data/dvc_store` (configured in the repo as the default remote `gcs`) |
+
+DVC authenticates with Application Default Credentials. No service account key is ever stored in the repo.
+
 ## One-time setup (every member)
 
 ```bash

@@ -3,7 +3,11 @@
 Account-level labels we infer ourselves: research subfield, role and affiliation. X does not return these.
 They are stored separately from posts so they can be revised without re-crawling, and joined to posts by author id or handle.
 
-- Schema: `AccountRecord` in [src/crawl/schema.py](../src/crawl/schema.py); JSON Schema in `src/crawl/schemas/account.v1.schema.json`.
+> **Note.** Written for the first (X-era) record format `account.v1`. The crawler now writes `account.v2` for Bluesky accounts
+> (`AccountRecordV2` in [src/crawl/bluesky.py](../src/crawl/bluesky.py), JSON Schema `src/crawl/schemas/account.v2.schema.json`); the
+> annotation vocabularies below (subfield, role, affiliation) are still the ones used. Field names in the table are from `account.v1`.
+
+- Schema (v1, historical): `AccountRecord`; current: see the note above.
 - Data: `data/accounts/<list>.accounts.jsonl`, one record per account in `data/accounts/<list>.txt` (in git; no post text, no bios).
 - Join: `schema.account_fields(row, load_accounts(path))` adds `author_subfield`, `author_role` and `author_affiliation` to a `posts_flat.jsonl` row.
 
@@ -66,4 +70,4 @@ They are stored separately from posts so they can be revised without re-crawling
 
 Edit `data/accounts/<list>.accounts.jsonl`, keep the values inside the vocabularies above (the schema rejects others), set the
 `*_source` to `manual` and update `annotator` / `annotated_at`, then run `make test-crawl` (it validates every file against its
-handle list). Adding a new value to a vocabulary is a schema change: update `schema.py`, regenerate the JSON Schema and this page.
+handle list). Adding a new value to a vocabulary is a schema change: update `src/crawl/bluesky.py`, regenerate the JSON Schema and this page.

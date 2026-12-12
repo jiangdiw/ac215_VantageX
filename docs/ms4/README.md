@@ -2,6 +2,9 @@
 
 Part of [VantageX](../../README.md). Commands run from the repo root.
 
+> MS4 write-up, kept as submitted. What changed afterwards: [ms5/](../ms5/README.md). The current architecture
+> document is [application_design.md](../../application_design.md) at the repository root.
+
 MS4 joins the pieces from MS2 (researcher-post retrieval) and MS3 (trend model and trend API) into one user-facing
 application: a Next.js web app where an AI researcher picks a trending topic, looks up evidence, keeps their own sources
 and gets Claude drafts grounded in them. Every push is checked by GitHub Actions: lint, tests with coverage, and a
@@ -52,7 +55,7 @@ make up          # = docker compose up --build
 | Trend API | http://localhost:8081/docs |
 
 Details and optional settings (real Claude drafts, live Bluesky search, real trend scores): the
-[README quick start](../../README.md#quick-start). Screenshots of this local run:
+[README quick start](../../README.md#quick-start-run-everything-locally). Screenshots of this local run:
 [application_design.md §2](application_design.md#screenshots).
 
 ![Draft candidates in the locally running app](images/ideas_drafts.png)
