@@ -15,14 +15,14 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.test.{ts,tsx}"],
     // `npm run test:coverage` (used by CI): coverage of the app code, tests and test helpers excluded. CI fails
-    // below 50 % lines, the same rule as the Python components.
+    // below 70 % lines, the same rule as the Python components.
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/test/**"],
-      reporter: ["text", "html", "json-summary"],
+      reporter: ["text", "html", "json-summary", "json"],
       reportsDirectory: "coverage",
-      thresholds: { lines: 50 },
+      thresholds: { lines: 70 },
     },
   },
 });

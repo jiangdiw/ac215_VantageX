@@ -1,4 +1,4 @@
-# CI for the Next.js web app (src/frontend): ESLint, test labels, vitest with coverage (>= 50 %), production build,
+# CI for the Next.js web app (src/frontend): ESLint, test labels, vitest with coverage (>= 70 %), production build,
 # container build. No database or API keys are needed: the database, session and backends are faked in the tests,
 # and the build prerenders without a DB.
 name: Frontend
@@ -56,9 +56,9 @@ jobs:
         run: python3 ../../scripts/check_test_labels.py src
       - name: Test catalog is up to date
         run: python3 ../../scripts/test_catalog.py --check
-      # Runs the tests with v8 coverage; fails below 50 % of lines (thresholds in vitest.config.ts). The numbers
+      # Runs the tests with v8 coverage; fails below 70 % of lines (thresholds in vitest.config.ts). The numbers
       # go to the run summary and the HTML report is uploaded.
-      - name: Tests with coverage (vitest, fails below 50 %)
+      - name: Tests with coverage (vitest, fails below 70 %)
         run: npm run test:coverage
       - name: Coverage summary
         if: always()
@@ -69,6 +69,14 @@ jobs:
             console.log(["### frontend: coverage", "| Metric | Covered |", "|---|---|",
                          ...["lines", "statements", "functions", "branches"].map(row)].join("\n"));
           ' >> "$GITHUB_STEP_SUMMARY"
+      # MS5: the functions no test called, in the run summary and in the uploaded coverage artifact.
+      - name: Functions the tests did not call
+        if: always()
+        run: |
+          {
+            echo "#### frontend: functions the tests did not call"
+            node ../../scripts/untested_functions.mjs coverage/coverage-final.json | tee coverage/untested_functions.md
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload coverage HTML
         if: always()
         uses: actions/upload-artifact@v4
