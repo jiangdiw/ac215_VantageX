@@ -109,6 +109,9 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | Vertex AI custom jobs | `trends-train-<snapshot>-<time>` | us-central1 | One-off training run: features (+5 null versions) → train (gate, W&B) → score; image `trends:<git sha>`, e2-standard-8, no GPU | Created per run |
 | Vertex AI pipeline | `vantagex-trends` runs `trends-<snapshot>-<time>` | us-central1 | features ×6 → train (gate) → score → publish `trends/serving/latest/trends.json`; definition `src/trends/vertex/pipeline.py` | Created per run |
 | Cloud Run service | `vantagex-trend-api` · **https://vantagex-trend-api-977384219102.us-central1.run.app** | us-central1 | Trend API (`src/trend_api`): `/health`, `/meta`, `/trends`, `/trends/{name}`, `/docs`; image `trend-api:<git sha>`; public (`allUsers` invoker), read-only, 0–2 instances, 1 vCPU / 512 MiB; reads `trends/serving/latest/trends.json` | Live |
+| GKE cluster | `vantagex-gke` (Autopilot, Workload Identity) · namespace `vantagex` | us-central1 | Runs the web app (Deployment `web`, 2 replicas) and the trend API (Deployment `trend-api`, 1 replica, in-cluster only); manifests in `deploy/k8s/`, set up by `deploy/k8s/setup.sh` | Live |
+| Static IP | `vantagex-web-ip` · **http://136.111.68.51** | us-central1 | Public address of the web app on the cluster (Service `web`, external load balancer, plain http). Email sign-in only: Google OAuth needs an https callback on a domain name | Live |
+| Firewall rule | `vantagex-gke-to-ml` | network `default` | Lets the cluster's pod range reach the ML API on VM `vantagex-ml` (tcp:8080 only) | Live |
 
 ### Secret Manager (all replicated in us-central1 only, per the harvard.edu location policy)
 
@@ -138,12 +141,13 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
 | `vantagex-trends` | `roles/storage.objectAdmin` on bucket `vantagex-ac215-pipelines`, `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
 | `vantagex-trend-api` | `roles/storage.objectViewer` on the bucket with condition `trends-serving-prefix` (objects under `trends/serving/` only) |
+| Kubernetes service accounts `vantagex/web`, `vantagex/trend-api` (cluster `vantagex-gke`) | `roles/iam.workloadIdentityUser` on `vantagex-web` and `vantagex-trend-api` respectively: pods act as those service accounts, with no keys |
 
 ## Containers
 
 | Container | Source | Image | Runs on (now → target) | Status |
 |---|---|---|---|---|
-| web | `src/frontend/Dockerfile` | `…/vantagex/web:<git sha>` | Cloud Run `vantagex-web` → GKE (MS5) | Live |
+| web | `src/frontend/Dockerfile` | `…/vantagex/web:<git sha>` | Cloud Run `vantagex-web` and GKE `vantagex-gke` (Deployment `web`) | Live |
 | api | `src/api/Dockerfile` | `…/vantagex/api:<git sha>` | VM `vantagex-ml` (compose service `api`, port 8080, VPC only) | Live |
 | crawl | `src/crawl/` (Dockerfile to add) | `…/vantagex/crawl` | laptop (`make crawl`) → Cloud Run Job (scheduled) | CLI live; container pending |
 | ingest | `src/ingest/Dockerfile` | `…/vantagex/ingest:<git sha>` | VM `vantagex-ml` (compose profile `jobs`, run by `deploy/vm/load-snapshot.sh`) | Live (one-off job) |
@@ -151,7 +155,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | chroma | upstream `chromadb/chroma:1.0.0` | — | VM `vantagex-ml` (compose service `chroma`, data in `/var/lib/vantagex/chroma`, port 8000 bound to localhost) → GKE + PVC (MS5) | Live |
 | postgres | managed, **no container in the cloud** | — | Cloud SQL `vantagex-db` (local alternative: `postgres:16` via `DATABASE_URL`) | Live |
 | trends | `src/trends/Dockerfile` (context `src/`, `src/trends/cloudbuild.yaml`) | `…/vantagex/trends:<git sha>` and `:latest` | Vertex AI custom job / pipeline steps (`python -m trends …`) | Live |
-| trend-api | `src/trend_api/Dockerfile` | `…/vantagex/trend-api:<git sha>` | Cloud Run `vantagex-trend-api` | Live |
+| trend-api | `src/trend_api/Dockerfile` | `…/vantagex/trend-api:<git sha>` | Cloud Run `vantagex-trend-api` and GKE `vantagex-gke` (Deployment `trend-api`) | Live |
 
 ## Database (Cloud SQL)
 
@@ -247,6 +251,24 @@ Google" from the live site; `--update-secrets` only adds). Database changes go f
 `0001`, the Bluesky tables with `0002`, the `saved_draft` table with `0003`). Deploy the ML API before the web app, so the new web app's `sources` field is understood.
 Use the canonical URL above (it is `BETTER_AUTH_URL`); the alias `*.a.run.app` URL fails the auth origin check.
 
+### Kubernetes (`vantagex-gke`)
+```bash
+make k8s-setup                      # one-time: cluster, address, Workload Identity, firewall rule, secret web-secrets
+make web-image                      # build web:<git sha> (trend-api: make trend-api-image)
+make k8s-deploy WEB_TAG=<git sha>   # kubectl apply -k deploy/k8s, set the image, wait for the rollout
+make k8s-status                     # deployments, pods, services
+make k8s-scale REPLICAS=4           # manual scaling of the web app (DEPLOYMENT=trend-api for the API)
+```
+Cluster `vantagex-gke` (us-central1), namespace `vantagex`, manifests `deploy/k8s/`, images
+`us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/<component>:<git short sha>`. Connect with
+`gcloud container clusters get-credentials vantagex-gke --region us-central1` (needs `kubectl` and
+`gke-gcloud-auth-plugin`: `gcloud components install kubectl gke-gcloud-auth-plugin`).
+The web pods read the same database and secrets as Cloud Run: Cloud SQL through the connector with IAM auth
+(Workload Identity → `vantagex-web`), secrets copied from Secret Manager into Secret `web-secrets` by `setup.sh`
+(run it again after a secret changes, then `kubectl -n vantagex rollout restart deployment/web`). The ML API and Chroma
+stay on the VM; the pods call `http://10.128.0.2:8080`. Database migrations still go first (`npm run db:migrate`).
+Details and the scaling demonstration: [ms5/kubernetes.md](ms5/kubernetes.md).
+
 ### ML VM (`vantagex-ml`)
 
 | What | How |
@@ -301,6 +323,7 @@ Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.
 | GCS (~50 MB) | < $0.01 / month |
 | Secret Manager (11 secrets) | < $0.80 / month |
 | Cloud Run | pay per request; free tier covers development |
+| GKE Autopilot `vantagex-gke` | cluster fee ~$0.10 / hour (the first cluster of a billing account is free) + pods (3 × 0.25 vCPU / 0.5 GiB ≈ $0.04 / hour) + load balancer and static IP ≈ $0.03 / hour; delete the cluster after the course |
 | Vertex AI trend model | custom job ~$0.10 per run (e2-standard-8, ~20 min); pipeline ~$0.20–0.30 per run; nothing when idle |
 | VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |
 | Apify Starter | not used since 2026-10-29 (personal plan) |
