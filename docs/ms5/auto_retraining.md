@@ -3,8 +3,9 @@
 Part of [VantageX](../../README.md). Commands run from the repo root.
 
 Every new frozen data version is trained on without anyone starting it, and a model goes live only when it passes
-its gate. **Status: the code, tests and deploy script are in the repo; the job and its trigger are not deployed yet**
-(see [Deploy](#deploy)), so the [Evidence](#evidence) section lists what to capture once they are.
+its gate. **Status: deployed on 2026-12-12** (job `trends-retrain`, trigger `trends-retrain-trigger`, image
+`trends:054ca7a`); the [Evidence](#evidence) section records the first runs: one that failed the gate and was not
+published, and one that passed and was.
 
 ## Flow
 
@@ -76,33 +77,135 @@ Then set the two new rows in [infrastructure.md](../infrastructure.md#resource-i
 
 ## Evidence
 
-**To be captured after deployment; nothing below has been run.** Put screenshots in `docs/ms5/images/` under the
-names given and paste the command outputs here. `<snapshot>` is the newest version (`frozen/LATEST.json`).
+Recorded on 2026-12-12 (UTC) against the deployed job. All runs went through the Cloud Run Job `trends-retrain`;
+nothing was submitted by hand. Times are UTC. The object state is `generation` / `updated` / `md5Hash` of
+`gs://vantagex-ac215-data/trends/serving/latest/trends.json`, read from the Cloud Storage API.
 
-### A. A new data version is trained automatically, passes the gate and is published
+**Summary**
 
-| # | Capture | Command or place | File |
-|---|---|---|---|
-| A1 | The newest data version | `gcloud storage cat gs://vantagex-ac215-data/trends/frozen/LATEST.json` | output |
-| A2 | The served file before the run | `gcloud storage objects describe gs://vantagex-ac215-data/trends/serving/latest/trends.json --format="value(generation,update_time)"` and `curl -s https://vantagex-trend-api-977384219102.us-central1.run.app/meta` (note `data_version`) | output |
-| A3 | The trigger | `gcloud scheduler jobs describe trends-retrain-trigger --location us-central1 --format="value(schedule,state,lastAttemptTime)"` | output |
-| A4 | The job's decision (an execution started by the scheduler, or `gcloud run jobs execute trends-retrain --region us-central1 --wait`) | `gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name="trends-retrain"' --freshness 1d --format="value(textPayload)"`; expect `version <snapshot>: submit (no marker yet)` and `submitted projects/…/pipelineJobs/…` | output + `retrain_job_execution.webp` (Console → Cloud Run → Jobs → trends-retrain → the execution) |
-| A5 | The marker | `gcloud storage cat gs://vantagex-ac215-data/trends/retrain/<snapshot>.json` (`state: submitted`, `pipeline_job`) | output |
-| A6 | The pipeline run, all steps green including `publish` | Console → Vertex AI → Pipelines → run `trends-<snapshot>-<time>` | `retrain_pipeline_passed.webp` |
-| A7 | The gate result | the `train` step's log line `chosen …; gate PASSED`, or the run's `gate/passed` in W&B | `retrain_gate_passed.webp` |
-| A8 | The served file after the run | the two commands of A2: a new `generation`, and `/meta` shows `data_version` = `<snapshot>` | output |
-| A9 | Running again does nothing | `gcloud run jobs execute trends-retrain --region us-central1 --wait`, then the command of A4; expect `version <snapshot>: skip (already submitted …)` and no new run in Vertex AI | output |
+| Run | Data version | Started by | Gate | Published | Served file afterwards |
+|---|---|---|---|---|---|
+| 1 | `20261206` (newest) | the job with no arguments, as the scheduler starts it | **failed** (gap to the null runs 1.29 sd, needs 2.0) | no: `train` failed, `score` and `publish` did not run | unchanged (generation `1795215281312853`, 2026-11-20) |
+| 2 | `20261115` | the job with `--snapshot 20261115 --force` | **passed** (gap 3.84 sd) | yes | replaced (generation `1797038726557289`, 2026-12-12 01:25:26) |
 
-### B. A model that fails the gate is not published
+Run 1 is the automatic path end to end. Its model did not pass the gate, which is a real result on that data version,
+not a raised threshold. Because no data version newer than the one being served passes at the moment, run 2 used the
+job's manual override on the version that is being served (`20261115`) to record a passing run through the same job
+and pipeline; it republished scores for the data version the API was already serving.
 
-A stricter gate (ROC-AUC ≥ 0.99, which the model does not reach) on the same data version, through the same job:
+### The trigger
 
-| # | Capture | Command or place | File |
-|---|---|---|---|
-| B1 | The served file before the run | the two commands of A2 (note `generation` and `data_version`) | output |
-| B2 | Start the run | `gcloud run jobs execute trends-retrain --region us-central1 --wait --args="vertex/retrain.py,--force,--train-args=--min-auc 0.99"` | output |
-| B3 | The pipeline run: `train` failed, `score` and `publish` not run | Console → Vertex AI → Pipelines → the new run | `retrain_pipeline_gate_failed.webp` |
-| B4 | The gate result | the `train` step's log: `gate FAILED`, exit status 3 | `retrain_gate_failed.webp` |
-| B5 | The served file is unchanged | the two commands of A2: the same `generation` and `data_version` as in B1 | output |
+```console
+$ gcloud scheduler jobs describe trends-retrain-trigger --location us-central1 --format="value(schedule,state,timeZone)"
+17 12 * * *	ENABLED	UTC
+```
 
-After B the marker of `<snapshot>` records `train_args: --min-auc 0.99`; the published scores are still those of run A.
+The trigger was created on 2026-12-12 after that day's 12:17 slot, so the runs below were started with
+`gcloud run jobs execute`, which is the same call the trigger makes. The first scheduled start is 2026-12-12 12:17 UTC.
+
+### Run 1: newest version, gate failed, nothing published
+
+The served file before the run:
+
+```text
+generation 1795215281312853   updated 2026-11-20T22:54:41.414Z   md5Hash joqsj2cv5p5yudR2zwcGxA==
+```
+
+The job's decision (`gcloud run jobs execute trends-retrain --region us-central1 --wait`, execution
+`trends-retrain-nh5hm`), from its log:
+
+```text
+00:47:21  retrain: complete frozen versions: 20261102, 20261108, 20261115, 20261122, 20261129, 20261206
+00:47:21  retrain: version 20261206: submit (no marker yet)
+00:47:28  PipelineJob created. Resource name: projects/977384219102/locations/us-central1/pipelineJobs/vantagex-trends-20261212004728
+00:47:29  retrain: submitted projects/977384219102/locations/us-central1/pipelineJobs/vantagex-trends-20261212004728; wrote trends/retrain/20261206.json
+00:47:29  Container called exit(0).
+```
+
+The marker `gs://vantagex-ac215-data/trends/retrain/20261206.json`:
+
+```json
+{
+  "snapshot": "20261206",
+  "image_tag": "054ca7a",
+  "train_args": "",
+  "claimed_at": "2026-12-12T00:47:21Z",
+  "state": "submitted",
+  "submitted_at": "2026-12-12T00:47:28Z",
+  "pipeline_job": "projects/977384219102/locations/us-central1/pipelineJobs/vantagex-trends-20261212004728",
+  "run_root": "gs://vantagex-ac215-data/trends/runs/pipeline/20261206-20261212-004723"
+}
+```
+
+Running the job again right away does nothing (execution `trends-retrain-k7cn9`):
+
+```text
+00:50:19  retrain: version 20261206: skip (already submitted (marker trends/retrain/20261206.json))
+00:50:19  Container called exit(0).
+```
+
+The pipeline run `vantagex-trends-20261212004728` ended `PIPELINE_STATE_FAILED` at 01:04: all six feature steps
+succeeded, `train-model` failed with exit status 3 (the gate), `score-names` and the publish condition were
+`NOT_TRIGGERED`. From the `train` step's log:
+
+```text
+evaluating on 20261206: 1134 labeled candidates, features 'cross_name' (16), embargo 12 weeks, 5 null runs
+test rows 358 (base rate 0.101) over 3 blocks
+  logistic_regression                ROC-AUC 0.652 [0.57-0.73] p=0.001  PR-AUC 0.189  P@5 0.20  null 0.537±0.030
+  gradient_boosting                  ROC-AUC 0.666 [0.59-0.74] p=0.001  PR-AUC 0.205  P@5 0.18  null 0.560±0.083
+  baseline_cross_platform            ROC-AUC 0.646 [0.55-0.73] p=0.003  PR-AUC 0.177  P@5 0.22  null 0.468±0.032
+chosen gradient_boosting; gate FAILED
+```
+
+The gate record in `runs/pipeline/20261206-20261212-004723/model/metrics.json`: `roc_auc` 0.666 (≥ 0.55, ok),
+`p_value` 0.001 (< 0.025, ok), `null_roc_auc_mean` 0.560, `null_roc_auc_sd` 0.083, `gap_in_null_sd` **1.292**
+(needs ≥ 2.0), `passed: false`. W&B run: `vantagex-trends/runs/vnkyli78`.
+
+The served file after the run is the same object:
+
+```text
+generation 1795215281312853   updated 2026-11-20T22:54:41.414Z   md5Hash joqsj2cv5p5yudR2zwcGxA==
+```
+
+### Run 2: a version that passes the gate is published
+
+Started with `gcloud run jobs execute trends-retrain --region us-central1 --wait --args="vertex/retrain.py,--snapshot,20261115,--force"`
+(execution `trends-retrain-w7bgz`):
+
+```text
+01:06:51  retrain: version 20261115: submit (no marker yet)
+01:07:08  retrain: submitted projects/977384219102/locations/us-central1/pipelineJobs/vantagex-trends-20261212010708; wrote trends/retrain/20261115.json
+```
+
+The pipeline run `vantagex-trends-20261212010708` ended `PIPELINE_STATE_SUCCEEDED` at 01:25:44, with `train-model`,
+`score-names` and `publish` all succeeded. The gate record in
+`runs/pipeline/20261115-20261212-010656/model/metrics.json`: model `logistic_regression`, `roc_auc` 0.640,
+`p_value` 0.006, `null_roc_auc_mean` 0.518, `null_roc_auc_sd` 0.032, `gap_in_null_sd` **3.837**, `passed: true`.
+
+The served file after the run is a new object, written by the `publish` step:
+
+```text
+generation 1797038726557289   updated 2026-12-12T01:25:26.652Z   md5Hash gLZy2aSfP3K0s2++DP0Xjw==
+```
+
+and the trend API reports the version it serves:
+
+```console
+$ curl -s https://vantagex-trend-api-977384219102.us-central1.run.app/health
+{"status":"ok","as_of_week":"2026-11-09","data_version":"20261115","model_version":"lasting.v1","items":359,"detail":null}
+```
+
+### Not captured
+
+- Console screenshots of the two pipeline runs (Vertex AI → Pipelines) and of the job executions; the states above
+  come from the Vertex AI and Cloud Storage APIs and the job's logs.
+- An execution started by Cloud Scheduler itself: the first one is due 2026-12-12 12:17 UTC and will log
+  `version 20261206: skip (already submitted …)`.
+
+### Notes from the first runs
+
+- The job's log shows a `403 … storage.buckets.get` traceback from the Vertex AI SDK before `Creating PipelineJob`.
+  The SDK checks that the pipeline bucket exists and `vantagex-trends` may not read bucket metadata; the SDK
+  continues and the run is created. It is noise, not a failure.
+- While the newest versions do not pass the gate, the API keeps serving `20261115` (`as_of_week` 2026-11-09). That
+  is the intended behavior of the gate.

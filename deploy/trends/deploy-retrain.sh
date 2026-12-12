@@ -1,5 +1,5 @@
 #!/bin/bash
-# Deploys automatic retraining of the trend model as a Cloud Run Job + Cloud Scheduler. NOT YET RUN: read it, then run it step by step.
+# Deploys automatic retraining of the trend model as a Cloud Run Job + Cloud Scheduler. First run 2026-12-12 (build, iam, job, schedule). Read it, then run it step by step.
 #   - trends-retrain          Cloud Run Job -> `python vertex/retrain.py`: submits the Vertex AI pipeline for the newest
 #                             frozen data version unless gs://$BUCKET/trends/retrain/<snapshot>.json exists (already submitted)
 #   - trends-retrain-trigger  every day 12:17 UTC -> starts the job. The collector's freeze starts Sundays 09:47 UTC and
