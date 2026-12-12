@@ -1,5 +1,8 @@
 # VantageX — Application Design Document (MS4)
 
+> **This is the MS4 submission, kept as it was.** The current version, updated for MS5 (Kubernetes, CI/CD, automatic
+> retraining, Bluesky publishing), is [application_design.md](../../application_design.md) at the repository root.
+
 Part of [VantageX](../../README.md). This document describes the system as deployed on the `milestone4` branch: what
 each component does, how data moves between them, and the main design decisions with what each one cost us.
 Resource names, env vars and deploy commands are kept in one place, [docs/infrastructure.md](../infrastructure.md);

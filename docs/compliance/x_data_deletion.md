@@ -2,7 +2,7 @@
 
 What was deleted of the X (Twitter) pilot data, where, and how it was verified. In November 2026 our TF, Javier
 Machin, authorized deleting everything related to X, including the git history. Background:
-[terms_position.md](../terms_position.md).
+[terms_position.md](terms_position.md).
 
 ## Removed
 
