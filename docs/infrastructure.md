@@ -99,15 +99,17 @@ cost and latency grow with the amount of source text; retrieval over sources wou
 | Compute Engine VM | `vantagex-ml` · internal `10.128.0.2` (kept across restarts) · external ephemeral, SSH only | us-central1-a | e2-standard-2 (2 vCPU, 8 GB) for serving, resized to n2-highcpu-16 for ingest jobs; Debian 12, 40 GB pd-balanced, deletion protection; runs Chroma + ML API (+ ingest job) with docker compose | Live |
 | Apify | actor `xquik/x-tweet-scraper`, Starter plan ($19/month credit) | external | Post collection | Live |
 | Service account | `vantagex-collect@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend-data collector jobs; object admin on `gs://vantagex-ac215-data` limited to the `trends/` prefix (IAM condition), reads its three secrets | Live |
-| Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs | Live |
+| Service account | `vantagex-collect-scheduler@vantagex-ac-215.iam.gserviceaccount.com` | | Used by Cloud Scheduler; may only start the collector jobs and, once deployed, the job `trends-retrain` (`roles/run.invoker` on each job) | Live |
 | Cloud Run jobs | `collect-daily`, `collect-freeze`, `collect-check`, `collect-backfill` | us-central1 | Trend data collection from arXiv, Hacker News, GitHub, Hugging Face, Bluesky; image `collect:latest` (`src/collect`) | Live |
 | Cloud Scheduler | `collect-daily-trigger` (05:17 UTC), `collect-freeze-trigger` (Sun 09:47 UTC), `collect-check-trigger` (11:23 UTC) | us-central1 | Starts the jobs above | Live |
 | GCS prefix | `gs://vantagex-ac215-data/peers/` | | Peer-snapshot aggregates, no post text: `<snapshot>/format_stats.json` (one per snapshot, written by `deploy/vm/peer-stats.sh`); the ML API serves the one of the snapshot its index holds at `GET /stats/formats` | Pending (first run) |
-| GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`); trend model: `runs/vertex/<snapshot>-<time>/` (custom job), `runs/pipeline/<snapshot>-<time>/` (pipeline), `serving/latest/trends.json` (served by the trend API) | Live |
-| Service account | `vantagex-trends@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend model's Vertex AI custom job and pipeline (`src/trends/vertex`) | Live |
+| GCS prefix | `gs://vantagex-ac215-data/trends/` | | `raw/`, `runs/`, `frozen/<snapshot>/`, `frozen/LATEST.json` (see `src/collect/README.md`); trend model: `runs/vertex/<snapshot>-<time>/` (custom job), `runs/pipeline/<snapshot>-<time>/` (pipeline), `serving/latest/trends.json` (served by the trend API), `retrain/<snapshot>.json` (marker: the retrain job submitted the pipeline for this data version; holds the pipeline job name, image tag and time. Delete it to let the job submit that version again) | Live (`retrain/` appears with the first run of `trends-retrain`) |
+| Service account | `vantagex-trends@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of the trend model's Vertex AI custom job and pipeline (`src/trends/vertex`) and of the Cloud Run Job `trends-retrain` | Live |
 | Service account | `vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com` | | Runtime identity of Cloud Run `vantagex-trend-api` | Live |
 | Vertex AI custom jobs | `trends-train-<snapshot>-<time>` | us-central1 | One-off training run: features (+5 null versions) → train (gate, W&B) → score; image `trends:<git sha>`, e2-standard-8, no GPU | Created per run |
 | Vertex AI pipeline | `vantagex-trends` runs `trends-<snapshot>-<time>` | us-central1 | features ×6 → train (gate) → score → publish `trends/serving/latest/trends.json`; definition `src/trends/vertex/pipeline.py` | Created per run |
+| Cloud Run job | `trends-retrain` | us-central1 | Automatic retraining: `python vertex/retrain.py` submits the pipeline above for the newest frozen data version unless its marker `trends/retrain/<snapshot>.json` exists; image `trends:<git sha>`, runs as `vantagex-trends`, 1 vCPU / 1 GiB, 15 min limit, 1 retry; env `WANDB_ENTITY`, `GOOGLE_CLOUD_PROJECT`. Flow: [ms5/auto_retraining.md](ms5/auto_retraining.md) | Not deployed yet (`deploy/trends/deploy-retrain.sh`) |
+| Cloud Scheduler | `trends-retrain-trigger` (every day 12:17 UTC) | us-central1 | Starts `trends-retrain` after the Sunday freeze window (09:47 UTC + 2 h limit); as `vantagex-collect-scheduler` | Not deployed yet |
 | Cloud Run service | `vantagex-trend-api` · **https://vantagex-trend-api-977384219102.us-central1.run.app** | us-central1 | Trend API (`src/trend_api`): `/health`, `/meta`, `/trends`, `/trends/{name}`, `/docs`; image `trend-api:<git sha>`; public (`allUsers` invoker), read-only, 0–2 instances, 1 vCPU / 512 MiB; reads `trends/serving/latest/trends.json` | Live |
 
 ### Secret Manager (all replicated in us-central1 only, per the harvard.edu location policy)
@@ -138,6 +140,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | `vantagex-api` (runtime identity of VM `vantagex-ml`) | `roles/logging.logWriter`, `roles/storage.objectViewer` on the bucket, `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-anthropic-api-key` |
 | `vantagex-trends` | `roles/storage.objectAdmin` on bucket `vantagex-ac215-pipelines`, `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/storage.objectAdmin` on the bucket with condition `trends-prefix` (objects under `trends/` and listing them, same rule as `vantagex-collect`), `roles/artifactregistry.reader` on repo `vantagex`, secret accessor on `vantagex-wandb-api-key`, `roles/iam.serviceAccountUser` on itself (pipeline steps run as it) |
 | `vantagex-trend-api` | `roles/storage.objectViewer` on the bucket with condition `trends-serving-prefix` (objects under `trends/serving/` only) |
+| `vantagex-collect-scheduler` | `roles/run.invoker` on each `collect-*` job; on `trends-retrain` once `deploy/trends/deploy-retrain.sh job` has run |
 
 ## Containers
 
@@ -150,7 +153,7 @@ Add a value: `printf %s "<value>" | gcloud secrets versions add <name> --data-fi
 | retrieve | `src/retrieve/Dockerfile` | `…/vantagex/retrieve` | docker compose (one-off example) → merged into api | Runs on sample data |
 | chroma | upstream `chromadb/chroma:1.0.0` | — | VM `vantagex-ml` (compose service `chroma`, data in `/var/lib/vantagex/chroma`, port 8000 bound to localhost) → GKE + PVC (MS5) | Live |
 | postgres | managed, **no container in the cloud** | — | Cloud SQL `vantagex-db` (local alternative: `postgres:16` via `DATABASE_URL`) | Live |
-| trends | `src/trends/Dockerfile` (context `src/`, `src/trends/cloudbuild.yaml`) | `…/vantagex/trends:<git sha>` and `:latest` | Vertex AI custom job / pipeline steps (`python -m trends …`) | Live |
+| trends | `src/trends/Dockerfile` (context `src/`, `src/trends/cloudbuild.yaml`) | `…/vantagex/trends:<git sha>` and `:latest` | Vertex AI custom job / pipeline steps (`python -m trends …`); Cloud Run Job `trends-retrain` (`python vertex/retrain.py`, not deployed yet) | Live |
 | trend-api | `src/trend_api/Dockerfile` | `…/vantagex/trend-api:<git sha>` | Cloud Run `vantagex-trend-api` | Live |
 
 ## Database (Cloud SQL)
@@ -270,7 +273,8 @@ Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.
 | What | How |
 |---|---|
 | One training run (custom job) | `make trends-vertex-job SNAPSHOT=20261102` (`ARGS=--dry-run` prints the job spec). Reads `trends/frozen/<snapshot>` and writes `trends/runs/vertex/<snapshot>-<time>/`, logs the run to W&B |
-| Pipeline | `make trends-pipeline SNAPSHOT=20261102` (`ARGS=--no-publish` keeps the served file). Fails at `train` when the model misses its gate; otherwise publishes `trends/serving/latest/trends.json` |
+| Pipeline | `make trends-pipeline SNAPSHOT=20261102` (`ARGS=--no-publish` keeps the served file). Steps run image `trends:<TAG>` (default: the current git commit, so build it first with `make trends-image`). Fails at `train` when the model misses its gate; otherwise publishes `trends/serving/latest/trends.json` |
+| Automatic retraining | Not deployed yet. `make trends-image`, then `make trends-retrain-deploy STEP=iam`, `STEP=job`, `STEP=schedule` (`deploy/trends/deploy-retrain.sh`; read it first). The job needs no new role on `vantagex-trends`: it lists `trends/frozen/`, writes `trends/retrain/<snapshot>.json` and submits the pipeline as itself, all covered by its roles in "IAM roles granted" above. By hand: `gcloud run jobs execute trends-retrain --region us-central1`, or locally `make trends-retrain ARGS=--dry-run`. Run a version again: add `--args=vertex/retrain.py,--snapshot,<snapshot>,--force`. Flow and gate: [ms5/auto_retraining.md](ms5/auto_retraining.md) |
 | Storage access | Steps read and write `gs://` paths through the Cloud Storage API (`src/trends/trends/cloud.py`), not the `/gcs/` FUSE mount: the mount needs bucket-level permissions and failed with an I/O error for `vantagex-trends`, which may only touch objects under `trends/` |
 | Watch | Console → Vertex AI → Training → Custom jobs / Pipelines (each step's logs); W&B project `xiaoruoqi01-harvard-university/vantagex-trends` |
 | Deploy the API | `make trend-api-image && make trend-api-deploy` (Cloud Run `vantagex-trend-api`, env `TRENDS_JSON=gs://vantagex-ac215-data/trends/serving/latest/trends.json`). New scores need no redeploy: the API reloads the file within 5 minutes |
@@ -301,6 +305,6 @@ Details: [src/trends/README.md](../src/trends/README.md), [src/trend_api/README.
 | GCS (~50 MB) | < $0.01 / month |
 | Secret Manager (11 secrets) | < $0.80 / month |
 | Cloud Run | pay per request; free tier covers development |
-| Vertex AI trend model | custom job ~$0.10 per run (e2-standard-8, ~20 min); pipeline ~$0.20–0.30 per run; nothing when idle |
+| Vertex AI trend model | custom job ~$0.10 per run (e2-standard-8, ~20 min); pipeline ~$0.20–0.30 per run (one a week with automatic retraining); the daily `trends-retrain` job runs for seconds (free tier); nothing when idle |
 | VM `vantagex-ml` e2-standard-2 + 40 GB disk | ~$0.07 / hour running (~$50 / month if always on); ~$4 / month stopped (disk) |
 | Apify Starter | not used since 2026-10-29 (personal plan) |
