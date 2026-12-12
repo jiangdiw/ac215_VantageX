@@ -46,8 +46,9 @@ def git_tag() -> str:
 def wandb_entity() -> str:
     entity = os.environ.get("WANDB_ENTITY")
     if not entity:
-        env = Path(__file__).resolve().parents[3] / ".env"
-        for line in env.read_text().splitlines() if env.exists() else []:
+        parents = Path(__file__).resolve().parents     # the repo root's .env; absent inside the image (/app/vertex)
+        env = parents[3] / ".env" if len(parents) > 3 else None
+        for line in env.read_text().splitlines() if env and env.exists() else []:
             if line.startswith("WANDB_ENTITY="):
                 entity = line.split("=", 1)[1].strip()
     if not entity:
@@ -83,7 +84,8 @@ def job(args) -> None:
           f"console: https://console.cloud.google.com/vertex-ai/training/custom-jobs?project={PROJECT}")
 
 
-def pipeline(args) -> None:
+def pipeline(args) -> dict:
+    """Compiles and submits the pipeline for args.snapshot; returns what was submitted (vertex/retrain.py records it)."""
     sys_path = str(Path(__file__).resolve().parent)
     import sys
     sys.path.insert(0, sys_path)
@@ -93,13 +95,14 @@ def pipeline(args) -> None:
     params = {"data": f"gs://{BUCKET}/trends/frozen/{args.snapshot}",
               "run_root": f"gs://{BUCKET}/trends/runs/pipeline/{run}",
               "serving_json": SERVING_JSON, "publish_scores": not args.no_publish}
-    definition.IMAGE = f"{IMAGE}:{args.tag}"
+    image, train_args = f"{IMAGE}:{args.tag}", getattr(args, "train_args", "") or ""
     template = Path(tempfile.mkdtemp()) / "trends_pipeline.yaml"
-    definition.compile_to(str(template), wandb_entity())
-    print(json.dumps({"display_name": f"trends-{run}", "pipeline_root": PIPELINE_ROOT, "parameters": params,
-                      "image": definition.IMAGE, "service_account": SERVICE_ACCOUNT}, indent=2))
+    definition.compile_to(str(template), wandb_entity(), image=image, train_args=train_args)
+    info = {"display_name": f"trends-{run}", "pipeline_root": PIPELINE_ROOT, "parameters": params,
+            "image": image, "train_args": train_args, "service_account": SERVICE_ACCOUNT}
+    print(json.dumps(info, indent=2))
     if args.dry_run:
-        return
+        return info
     from google.cloud import aiplatform
     aiplatform.init(project=PROJECT, location=REGION, staging_bucket=STAGING)
     pj = aiplatform.PipelineJob(display_name=f"trends-{run}", template_path=str(template),
@@ -107,6 +110,7 @@ def pipeline(args) -> None:
                                 labels={"app": "vantagex", "component": "trends"})
     pj.submit(service_account=SERVICE_ACCOUNT)
     print(f"submitted {pj.resource_name}\nconsole: {pj._dashboard_uri()}")
+    return {**info, "pipeline_job": pj.resource_name}
 
 
 def main() -> None:
@@ -121,6 +125,7 @@ def main() -> None:
             p.add_argument("--machine", default="e2-standard-8")
         else:
             p.add_argument("--no-publish", action="store_true", help="do not update trends/serving/latest")
+            p.add_argument("--train-args", default="", help='extra `trends train` options, e.g. --train-args="--min-auc 0.6"')
     args = parser.parse_args()
     (job if args.command == "job" else pipeline)(args)
 

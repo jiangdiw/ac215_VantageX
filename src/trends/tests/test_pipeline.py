@@ -23,3 +23,21 @@ def test_pipeline_compiles_with_gate_before_score_and_publish(tmp_path):
     assert tasks["score-names"]["dependentTasks"] == ["train-model"]
     env = {e["name"] for e in spec["deploymentSpec"]["executors"]["exec-train-model"]["container"]["env"]}
     assert {"WANDB_ENTITY", "WANDB_API_KEY_SECRET"} <= env
+
+
+def test_pipeline_steps_use_the_submitted_image_and_train_options(tmp_path):
+    """Unit test: compile_to puts the given image on every step and the extra train options on the train command only.
+
+    Why: steps must run the image tag that was submitted (not :latest), and a stricter gate passed by hand must reach train. Skipped without kfp.
+    """
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vertex"))
+    import pipeline
+    import yaml
+
+    path = pipeline.compile_to(str(tmp_path / "p.yaml"), "entity", image="registry/trends:abc1234", train_args="--min-auc 0.99")
+    executors = yaml.safe_load(Path(path).read_text())["deploymentSpec"]["executors"]
+    assert {e["container"]["image"] for e in executors.values()} == {"registry/trends:abc1234"}
+    with_option = [name for name, e in executors.items() if "--min-auc 0.99" in " ".join(map(str, e["container"]["args"]))]
+    assert with_option == ["exec-train-model"]

@@ -168,3 +168,21 @@ higher "model" rate on arXiv rests on 26 candidates). Generic terms do not fade 
 more columns on 1,120 labeled rows mainly let the model fit small groups (the largest new weight is
 `cat_hardware`, 10 candidates, none lasting), which raised the null runs. The module stays for later data
 versions with more labeled candidates.
+
+## Automatic retraining
+
+`vertex/retrain.py` trains on each new data version without anyone starting it. It lists
+`gs://vantagex-ac215-data/trends/frozen/`, takes the newest complete version (its `manifest.json` exists), and submits
+the Vertex AI pipeline (`vertex/submit.py`, the same code as `make trends-pipeline`) unless the marker
+`trends/retrain/<snapshot>.json` says that version was submitted before. The pipeline publishes `trends.json` only
+after `train` passes its gate, so a model that fails leaves the served scores as they were.
+
+```bash
+make trends-retrain ARGS=--dry-run                       # which version would be submitted; submits and writes nothing
+make trends-retrain                                      # submit it now (needs WANDB_ENTITY and the image of this commit)
+make trends-retrain ARGS="--snapshot 20261206 --force"   # run a version again
+```
+
+In the cloud this is the Cloud Run Job `trends-retrain`, started every day at 12:17 UTC by Cloud Scheduler (after the
+Sunday freeze); deploy script `deploy/trends/deploy-retrain.sh`. Flow, design choices, limits and
+the recorded evidence: [docs/ms5/auto_retraining.md](../../docs/ms5/auto_retraining.md).
