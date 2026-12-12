@@ -1,4 +1,6 @@
-.PHONY: run up down lint test-catalog test-e2e test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trends-retrain trends-retrain-deploy trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+
+.PHONY: run up down lint test-catalog test-e2e test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build web-image k8s-setup k8s-deploy k8s-status k8s-scale
+
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -226,3 +228,33 @@ frontend-test:
 
 frontend-build:
 	npm --prefix src/frontend run build
+
+# --- Kubernetes (GKE cluster vantagex-gke, namespace vantagex; manifests in deploy/k8s; see docs/ms5/kubernetes.md) ---
+K8S_NS = vantagex
+WEB_TAG ?=
+TREND_API_TAG ?=
+
+web-image:
+	sh src/trends/vertex/cloud_build.sh src/frontend --tag $(REGISTRY)/web:$(TAG)
+
+# One-time: cluster, public address, Workload Identity, secrets
+k8s-setup:
+	sh deploy/k8s/setup.sh
+
+# Applies deploy/k8s and waits for the rollout. WEB_TAG / TREND_API_TAG override the tags in kustomization.yaml.
+k8s-deploy:
+	kubectl apply -k deploy/k8s
+	@test -z "$(WEB_TAG)" || kubectl -n $(K8S_NS) set image deployment/web web=$(REGISTRY)/web:$(WEB_TAG)
+	@test -z "$(TREND_API_TAG)" || kubectl -n $(K8S_NS) set image deployment/trend-api trend-api=$(REGISTRY)/trend-api:$(TREND_API_TAG)
+	kubectl -n $(K8S_NS) rollout status deployment/trend-api --timeout=300s
+	kubectl -n $(K8S_NS) rollout status deployment/web --timeout=300s
+
+k8s-status:
+	kubectl -n $(K8S_NS) get deployments,pods,services -o wide
+
+# make k8s-scale REPLICAS=4 [DEPLOYMENT=web]
+k8s-scale:
+	@test -n "$(REPLICAS)" || (echo "usage: make k8s-scale REPLICAS=<n> [DEPLOYMENT=web]"; exit 1)
+	kubectl -n $(K8S_NS) scale deployment/$(or $(DEPLOYMENT),web) --replicas=$(REPLICAS)
+	kubectl -n $(K8S_NS) rollout status deployment/$(or $(DEPLOYMENT),web) --timeout=300s
+

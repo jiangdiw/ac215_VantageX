@@ -1,0 +1,16 @@
+# kubectl apply -k deploy/k8s   (or: make k8s-deploy WEB_TAG=<git sha> TREND_API_TAG=<git sha>)
+# Image tags are git short shas. CI changes them with:
+#   kustomize edit set image us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web=...:<sha>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: vantagex
+resources:
+  - namespace.yaml
+  - serviceaccounts.yaml
+  - trend-api.yaml
+  - web.yaml
+images:
+  - name: us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/web
+    newTag: f70e887
+  - name: us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/trend-api
+    newTag: d053fed
