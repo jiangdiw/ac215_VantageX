@@ -100,7 +100,7 @@ Counts are test functions (a parametrized test counts once; vitest `it.each` cou
 |---|---|---|---|---|---|---|---|
 | ML API | `src/api/tests/` | 14 | 19 | — | 3 | draft chain | 36 |
 | Trend API | `src/trend_api/tests/` | 10 | 4 | 11 | 3 (+ container smoke test in CI) | trend chain | 28 |
-| Trend model | `src/trends/tests/` | 26 | 15 | 9 | — | trend chain | 50 |
+| Trend model | `src/trends/tests/` | 31 | 22 | 9 | — | trend chain | 62 |
 | Collector | `src/collect/tests/` | 44 | 24 | 11 | — | — (see gaps) | 79 |
 | Crawler | `src/crawl/tests/` | 19 | 21 | 3 | — | crawler -> ingest (1) | 44 |
 | Ingest / retrieve | `tests/test_pipeline.py`, `tests/test_ingest_retrieve.py` | 17 | 6 | 1 | — | draft chain, crawler -> ingest | 24 |
@@ -113,7 +113,7 @@ What the levels cover, per component:
 |---|---|---|---|
 | ML API | prompt building (sources cannot break out of their tags), Claude response parsing, knn(x), Chroma retries, drafter choice | endpoints through TestClient with in-memory Chroma and mock/fake Claude; every Claude error (rate limit, 5xx, unreachable, timeout, no text, malformed JSON) mapped to a readable DraftError; 503 (index missing) and 502 (drafter failed); startup wiring | System: Chroma server + API process: index missing -> 503 then recovers; health -> similar posts -> draft with sources; Claude unreachable -> 502 |
 | Trend API | request-id log field; score store: name keys, schema check, refresh interval, keeps the last good file, env config | error logging with a failing store; the `gs://` scores file (the Cloud Run path) with a fake GCS client: reload on a new generation, last good file kept | Integration: routes + real file store + logging. System: browse list and one name; new weekly file served without restart; broken file keeps last week |
-| Trend model | name extraction, labels, training gate, null test, W&B tracker modes | categorize with a fake LLM; GCS I/O, `gs://` data-version download and copies, Secret Manager key and CLI with fakes; W&B logging with a fake `wandb`; training stops before writing a model when tracking is on but `wandb` is missing | features never read the future; features -> train -> score on synthetic data |
+| Trend model | name extraction, labels, training gate, null test, W&B tracker modes | categorize with a fake LLM; GCS I/O, `gs://` data-version download and copies, Secret Manager key and CLI with fakes; W&B logging with a fake `wandb`; training stops before writing a model when tracking is on but `wandb` is missing; automatic retraining (newest data version, submit once, retry after a failed submission) on an in-memory object store | features never read the future; features -> train -> score on synthetic data |
 | Collector | language/topic filters (incl. non-Latin scripts), generic names, retry/backoff incl. GitHub 403 rate-limit wait and network errors, parsers | every source adapter against a fake HTTP server; runner; full CLI cycle against a fake Hacker News API | freeze / clean / export / check on a real local store |
 | Crawler | canonical post/account schema, Bluesky adapter, committed JSON schemas, account list parsing | crawl script and snapshot check against a fake Bluesky API; `get_json` retries (429 Retry-After, 5xx backoff, network errors) with a fake `urlopen` | Integration: `backfill` writes a snapshot whose manifest and hashes match the files; `check_snapshot` reads it back and finds a post deleted after the crawl; snapshots cannot be overwritten |
 | Ingest / retrieve | cleaning, labels, chunks, knn(x), Chroma wait, embedder copies identical | `ingest.main()` / `retrieve.main()` on the sample file against a fake Chroma | sample file through the whole cleaning + labeling path |
@@ -208,7 +208,7 @@ Line coverage of each component's own code (tests excluded), as of this change. 
 |---|---|---|---|
 | ML API (`src/api/app`) | 36 | 96 % (`main.py`, `drafting.py` 100 %) | 50 % |
 | Trend API (`src/trend_api/app`) | 28 (33 with parametrized cases) | 99 % (`store.py` 100 %) | 50 % |
-| Trend model (`src/trends/trends`) | 50 (+1 skipped) | 94 % | 50 % |
+| Trend model (`src/trends/trends`) | 60 (+2 skipped) | 94 % | 50 % |
 | Collector (`src/collect/collect`) | 79 | 96 % | 50 % |
 | Crawler (`src/crawl`) | 44 | 96 % | 50 % |
 | Ingest / retrieve (`src/ingest`, `src/retrieve`) | 24 | 96 % | 50 % |
@@ -219,8 +219,9 @@ Notes:
   the numbers above come from unit, isolation and integration tests.
 - Frontend: every API route, lib module, page and component has tests (most files 100 % of lines). Test helpers in
   `src/frontend/src/test/` (a fake Drizzle database, a server-component renderer) are excluded from coverage.
-- The trend model's skipped test compiles the Vertex AI pipeline and runs only when the optional `pipeline`
-  dependency group (kfp) is installed.
+- The trend model's two skipped tests compile the Vertex AI pipeline and run only when the optional `pipeline`
+  dependency group (kfp) is installed. The retraining tests (`test_retrain.py`) cover `src/trends/vertex/retrain.py`,
+  which is outside the measured package.
 
 ## Deliberately not tested
 

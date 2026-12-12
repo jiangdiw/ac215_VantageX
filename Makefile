@@ -1,4 +1,4 @@
-.PHONY: run up down lint test-catalog test-e2e test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
+.PHONY: run up down lint test-catalog test-e2e test test-ingest-retrieve test-cross test-crawl test-collect test-trends test-trend-api test-api lock collect-backfill collect-daily collect-freeze collect-check trends-push trends-features trends-categorize trends-train trends-score trend-api-dev trends-image trend-api-image trends-vertex-job trends-pipeline trends-retrain trend-api-deploy sync-embedder clean crawl data-push data-pull frontend-install frontend-dev frontend-test frontend-build
 
 # One command: build images, start Chroma, ingest the sample data, run the retrieval example.
 run:
@@ -167,6 +167,10 @@ trends-vertex-job:
 trends-pipeline:
 	@test -n "$(SNAPSHOT)" || (echo "usage: make trends-pipeline SNAPSHOT=<name> [ARGS=--dry-run|--no-publish]"; exit 1)
 	$(TRENDS_SUBMIT) pipeline --snapshot $(SNAPSHOT) --tag $(TAG) $(ARGS)
+# Submit the pipeline for the newest frozen data version unless it was submitted before (what the Cloud Run Job
+# trends-retrain runs). ARGS=--dry-run only prints the decision; needs WANDB_ENTITY and an image built for TAG.
+trends-retrain:
+	cd src/trends && uv run --python 3.12 --group pipeline --extra gcs python vertex/retrain.py --tag $(TAG) $(ARGS)
 trend-api-deploy:
 	gcloud run deploy vantagex-trend-api --region us-central1 --image $(REGISTRY)/trend-api:$(TAG) \
 		--service-account vantagex-trend-api@vantagex-ac-215.iam.gserviceaccount.com \
