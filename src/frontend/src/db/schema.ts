@@ -156,4 +156,52 @@ export const material = pgTable(
   (t) => [index("material_user_id_idx").on(t.userId, t.createdAt)],
 );
 
+/**
+ * The user's Bluesky account for publishing. The app password is stored encrypted (AES-256-GCM, see
+ * lib/credential-crypto.ts, key in BLUESKY_CREDENTIAL_KEY); the handle and DID are plain.
+ */
+export const blueskyAccount = pgTable("bluesky_account", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  handle: text("handle").notNull(),
+  did: text("did").notNull(),
+  appPasswordEnc: text("app_password_enc").notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Every post published to Bluesky from the workspace. Attached media is sent to Bluesky and not kept here. */
+export const publishedPost = pgTable(
+  "published_post",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    handle: text("handle").notNull(),
+    text: text("text").notNull(),
+    uri: text("uri").notNull(),
+    cid: text("cid").notNull(),
+    mediaCount: integer("media_count").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("published_post_user_id_idx").on(t.userId, t.createdAt)],
+);
+
+/** Drafts the user chose to keep, to publish later from the Ideas page. */
+export const savedDraft = pgTable(
+  "saved_draft",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    idea: text("idea").notNull().default(""),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("saved_draft_user_id_idx").on(t.userId, t.createdAt)],
+);
+
 export const authSchema = { user, session, account, verification };

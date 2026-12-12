@@ -1,44 +1,34 @@
-import { BarChart3, Clock, MessageSquareText, Repeat } from "lucide-react";
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { Badge, ButtonLink, Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader } from "@/components/ui";
+import { postUrl } from "@/lib/bluesky-api";
+import { listPublishedPosts } from "@/lib/bluesky-store";
+import { getCurrentUser } from "@/lib/dal";
+
+import { PublishedPosts, type PublishedPost } from "./published-posts";
 
 export const metadata: Metadata = { title: "Published" };
 
-const PLANNED = [
-  { icon: BarChart3, title: "24-hour snapshot", body: "Likes, reposts, replies and quotes a day after posting, against your usual." },
-  { icon: MessageSquareText, title: "Review with the agent", body: "What worked, with the evidence behind it: the post, similar peer posts, your sources." },
-  { icon: Repeat, title: "Next experiment", body: "One concrete follow-up to test, turned into a new draft in one click." },
-];
+async function PublishedContent() {
+  const user = await getCurrentUser();
+  const rows = await listPublishedPosts(user.userId, 100);
+  const posts: PublishedPost[] = rows.map((r) => ({
+    id: r.id,
+    text: r.text,
+    url: postUrl(r.handle, r.uri),
+    createdAt: r.createdAt.toISOString(),
+  }));
+  return <PublishedPosts posts={posts} />;
+}
 
-/** Not in the navigation yet (it shows as "Soon"); reachable only by URL. */
 export default function PublishedPage() {
   return (
-    <div className="space-y-8">
-      <PageHeader
-        title="Published"
-        badge={<Badge tone="accent">Coming soon</Badge>}
-        subtitle="Track how the posts you publish land, and decide what to try next."
-      />
-      <Card className="p-6">
-        <div className="flex items-center gap-2 text-sm text-muted">
-          <Clock className="size-4" /> Planned after the ranker (MS3)
-        </div>
-        <div className="mt-5 grid gap-4 md:grid-cols-3">
-          {PLANNED.map(({ icon: Icon, title, body }) => (
-            <div key={title} className="rounded-xl border border-line bg-surface-2/50 p-4">
-              <Icon className="size-5 text-subtle" strokeWidth={1.75} />
-              <p className="mt-3 font-medium">{title}</p>
-              <p className="mt-1 text-sm text-muted">{body}</p>
-            </div>
-          ))}
-        </div>
-        <div className="mt-6">
-          <ButtonLink href="/ideas" variant="secondary">
-            Draft a post meanwhile
-          </ButtonLink>
-        </div>
-      </Card>
+    <div className="space-y-6">
+      <PageHeader title="Published" subtitle="Every post you published from this workspace, in full." />
+      <Suspense fallback={<Card className="h-40 animate-pulse" />}>
+        <PublishedContent />
+      </Suspense>
     </div>
   );
 }

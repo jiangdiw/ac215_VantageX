@@ -15,6 +15,20 @@
       "when": 1795231673219,
       "tag": "0001_tired_silver_centurion",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796786645103,
+      "tag": "0002_minor_union_jack",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796789429893,
+      "tag": "0003_lame_groot",
+      "breakpoints": true
     }
   ]
 }

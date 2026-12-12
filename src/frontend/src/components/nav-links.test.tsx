@@ -38,26 +38,14 @@ describe("NavLinks", () => {
     expect(screen.getByRole("link", { name: "Trend radar" }).getAttribute("href")).toBe("/trends");
   });
 
-  // Isolation test: the full sidebar shows "Published" as a disabled entry with a "Soon" tag, not as a link.
-  // Why: the page is not ready; it must be visible as planned but not navigable from the menu.
-  it("shows unreleased sections as disabled", () => {
-    nav.pathname = "/overview";
-    render(<NavLinks />);
-    const soon = screen.getByText("Published").closest("span")!;
-    expect(soon.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("Soon")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Published/ })).toBeNull();
-  });
-
-  // Isolation test: the compact (mobile) bar shows icon-only links with titles and hides unreleased sections.
+  // Isolation test: the compact (mobile) bar shows icon-only links with titles and no labels.
   // Why: the phone top bar has no room for labels; titles keep the links identifiable.
   it("compact mode shows icon links only", () => {
     nav.pathname = "/library";
     render(<NavLinks compact />);
     const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(4);
+    expect(links).toHaveLength(5);
     for (const l of links) expect(l.textContent).toBe("");
     expect(screen.getByTitle("Source library").getAttribute("aria-current")).toBe("page");
-    expect(screen.queryByText("Published")).toBeNull();
   });
 });

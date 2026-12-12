@@ -9,10 +9,35 @@ import type { DraftResponse } from "@/lib/drafts-contract";
 import type { RetrievedPost } from "@/lib/retrieval-contract";
 
 import { formatRelative } from "./post-card";
+import { PublishDialog } from "./publish-dialog";
 
 export function quote(text: string, max = 60): string {
   const t = text.trim().replace(/\s+/g, " ");
   return `“${t.length > max ? `${t.slice(0, max - 1)}…` : t}”`;
+}
+
+function SaveButton({ text, idea, onSaved }: { text: string; idea: string; onSaved?: () => void }) {
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  async function save() {
+    setState("saving");
+    try {
+      const res = await fetch("/api/saved-drafts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text, idea }),
+      });
+      if (!res.ok) throw new Error(`save failed ${res.status}`);
+      setState("saved");
+      onSaved?.();
+    } catch {
+      setState("error");
+    }
+  }
+  return (
+    <Button size="sm" variant="ghost" disabled={state === "saving" || state === "saved"} onClick={save}>
+      {state === "saved" ? "Saved" : state === "error" ? "Try again" : "Save"}
+    </Button>
+  );
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -43,6 +68,8 @@ export function DraftResults({
   res,
   posts,
   savedAt,
+  onPublished,
+  onSaved,
 }: {
   idea: string;
   res: DraftResponse;
@@ -50,11 +77,16 @@ export function DraftResults({
   posts: Map<string, RetrievedPost>;
   /** Set when reopened from history. */
   savedAt?: string;
+  /** Called after a draft is published to Bluesky. */
+  onPublished?: () => void;
+  /** Called after a draft is saved. */
+  onSaved?: () => void;
 }) {
+  const [publishing, setPublishing] = useState<string | null>(null);
   const sourceById = new Map(res.evidence.sources.map((s) => [s.material_id, s]));
   const usedSources = res.evidence.sources.length;
   return (
-    <section className="space-y-3">
+    <section id="drafts" className="scroll-mt-6 space-y-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 className="text-[15px] font-medium">Draft candidates</h2>
         <span className="min-w-0 truncate text-sm text-subtle">for {quote(idea)}</span>
@@ -76,7 +108,7 @@ export function DraftResults({
         <span>
           {res.drafts.length} new posts in different angles. Facts come only from your idea
           {usedSources > 0 && ` and ${usedSources} source${usedSources === 1 ? "" : "s"} you added`}; similar posts shaped
-          the format, not the content. Nothing is posted.
+          the format, not the content. Nothing is posted until you press Publish.
         </span>
       </p>
       {res.sources_cut.length > 0 && (
@@ -92,7 +124,13 @@ export function DraftResults({
               {String.fromCharCode(65 + i)}
             </span>
             <p className="min-w-0 flex-1 whitespace-pre-line text-[15px] leading-relaxed">{d.text}</p>
-            <CopyButton text={d.text} />
+            <div className="flex shrink-0 items-center gap-1">
+              <CopyButton text={d.text} />
+              <SaveButton text={d.text} idea={idea} onSaved={onSaved} />
+              <Button size="sm" variant="secondary" onClick={() => setPublishing(d.text)}>
+                Publish
+              </Button>
+            </div>
           </div>
           <div className="mt-3 space-y-2 pl-9 text-[13px]">
             <p className="text-muted">{d.rationale}</p>
@@ -132,6 +170,7 @@ export function DraftResults({
           </div>
         </Card>
       ))}
+      {publishing !== null && <PublishDialog text={publishing} onClose={() => setPublishing(null)} onPublished={onPublished} />}
     </section>
   );
 }

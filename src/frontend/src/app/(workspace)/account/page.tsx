@@ -8,6 +8,7 @@ import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { getAuth, googleEnabled } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/dal";
 
+import { BlueskyForm } from "./bluesky-form";
 import { ProfileForm } from "./profile-form";
 import { SignInMethods } from "./sign-in-methods";
 
@@ -38,6 +39,15 @@ async function AccountDetails() {
                 hasGoogle={providers.has("google")}
                 googleAvailable={googleEnabled()}
               />
+            </div>
+          </Card>
+        )}
+        {!user.isDemo && (
+          <Card className="p-6">
+            <h2 className="font-medium">Bluesky publishing</h2>
+            <p className="mt-1 text-sm text-muted">The Bluesky account that posts the drafts you publish from this workspace.</p>
+            <div className="mt-6">
+              <BlueskyForm />
             </div>
           </Card>
         )}

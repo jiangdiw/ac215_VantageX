@@ -8,6 +8,7 @@ import { Tooltip } from "@/components/tooltip";
 import { Badge, ButtonLink, Card, SectionHeading, Skeleton, StatTile, cx } from "@/components/ui";
 import { getCurrentUser } from "@/lib/dal";
 import { getFormatStats } from "@/lib/format-stats";
+import { countPublishedPosts } from "@/lib/bluesky-store";
 import { listMaterials } from "@/lib/materials";
 import { NICHE_LABELS } from "@/lib/niches";
 import { listDraftRuns, usageStats } from "@/lib/runs";
@@ -105,13 +106,18 @@ async function Greeting() {
 
 async function Workspace() {
   const user = await getCurrentUser();
-  const [stats, materials] = await Promise.all([usageStats(user.userId), listMaterials(user.userId).catch(() => null)]);
+  const [stats, materials, published] = await Promise.all([
+    usageStats(user.userId),
+    listMaterials(user.userId).catch(() => null),
+    countPublishedPosts(user.userId),
+  ]);
   const publishable = materials?.filter((m) => m.permission === "publishable").length ?? 0;
   const steps = [
-    { label: "Set your X handle and topics", done: Boolean(user.profile.xHandle), href: "/account" },
+    { label: "Set your topics", done: Boolean(user.profile.topics), href: "/account" },
     { label: "Add a paper or notes", done: (materials?.length ?? 0) > 0, href: "/library" },
     { label: "Check an idea against your niche", done: stats.ideasChecked > 0, href: "/ideas" },
     { label: "Draft posts from an idea", done: stats.draftRuns > 0, href: "/ideas" },
+    { label: "Publish a post to Bluesky", done: published > 0, href: "/ideas" },
   ];
   const done = steps.filter((s) => s.done).length;
   return (
@@ -167,10 +173,6 @@ async function Workspace() {
               </Link>
             </li>
           ))}
-          <li className="flex items-center gap-2.5 px-2 py-1.5 text-sm text-subtle">
-            <span className="size-4 shrink-0 rounded-full border border-dashed border-line-strong" />
-            Publish and review results <Badge className="ml-auto">Soon</Badge>
-          </li>
         </ul>
       </Card>
     </div>

@@ -15,9 +15,11 @@ const mocks = vi.hoisted(() => ({
   listMaterials: vi.fn(),
   listDraftRuns: vi.fn(),
   usageStats: vi.fn(),
+  countPublishedPosts: vi.fn(),
 }));
 vi.mock("@/lib/dal", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/materials", () => ({ listMaterials: mocks.listMaterials }));
+vi.mock("@/lib/bluesky-store", () => ({ countPublishedPosts: mocks.countPublishedPosts }));
 vi.mock("@/lib/runs", () => ({ listDraftRuns: mocks.listDraftRuns, usageStats: mocks.usageStats }));
 // The trend radar is a client component with its own tests (trend-radar.test.tsx); here it is a placeholder.
 vi.mock("./trend-radar", () => ({ TrendRadar: () => "trend radar placeholder" }));
@@ -69,6 +71,7 @@ beforeEach(() => {
   // Only Date is faked so the greeting is deterministic; React's scheduler keeps real timers.
   vi.useFakeTimers({ toFake: ["Date"] });
   mocks.getCurrentUser.mockResolvedValue(USER);
+  mocks.countPublishedPosts.mockResolvedValue(0);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -77,7 +80,7 @@ afterEach(() => {
 
 // Isolation tests of the overview dashboard (server component; session, sources and draft runs are faked).
 describe("OverviewPage", () => {
-  // Isolation test: a new user sees a morning greeting with their first name, empty counters, 0/4 onboarding
+  // Isolation test: a new user sees a morning greeting with their first name, empty counters, 0/5 onboarding
   // steps, no recent drafts, the format chart labeled with its snapshot, the trend radar, "For you", and "Your niche" from the
   // profile (field from the stored niche, a link to add topics) and the peer snapshot.
   // Why: the dashboard is the landing page; a first-time user must get a clear path to the first steps.
@@ -92,7 +95,7 @@ describe("OverviewPage", () => {
     expect(tile(view, "Sources")).toBe("0");
     expect(view.getByText("0 publishable")).toBeTruthy();
     expect(tile(view, "Idea resonance")).toBe("—");
-    expect(view.getByText("0/4")).toBeTruthy();
+    expect(view.getByText("0/5")).toBeTruthy();
     expect(view.getByRole("link", { name: "Add a paper or notes" }).getAttribute("href")).toBe("/library");
     expect(view.getByText(/No drafts yet\./)).toBeTruthy();
     expect(view.queryByText("Live data")).toBeNull();
@@ -111,7 +114,7 @@ describe("OverviewPage", () => {
   // Why: these numbers summarize the user's progress; the resonance is stored as a log ratio and must be shown as ×.
   it("summarizes an active user's work", async () => {
     vi.setSystemTime(new Date("2026-12-01T20:00:00Z")); // 15:00 in New York
-    mocks.getCurrentUser.mockResolvedValue({ ...USER, profile: { ...USER.profile, displayName: "Countess Ada", xHandle: "ada" } });
+    mocks.getCurrentUser.mockResolvedValue({ ...USER, profile: { ...USER.profile, displayName: "Countess Ada", topics: "LLM evaluation" } });
     mocks.usageStats.mockResolvedValue(stats({ ideasChecked: 4, draftRuns: 1, draftsWritten: 3, avgKnn: Math.log(1.25) }));
     mocks.listMaterials.mockResolvedValue([SOURCE, { ...SOURCE, material_id: "m2", permission: "internal" }]);
     const runs: DraftRunSummary[] = [
@@ -128,8 +131,8 @@ describe("OverviewPage", () => {
     expect(tile(view, "Drafts written")).toBe("3");
     expect(view.getByText("1 draft run")).toBeTruthy();
     expect(tile(view, "Idea resonance")).toBe("1.25×");
-    expect(view.getByText("4/4")).toBeTruthy();
-    expect(view.getByText("Set your X handle and topics").className).toContain("line-through");
+    expect(view.getByText("4/5")).toBeTruthy();
+    expect(view.getByText("Set your topics").className).toContain("line-through");
     const recent = view.getByRole("link", { name: /Judges disagree on code review/ });
     expect(recent.getAttribute("href")).toBe("/ideas?run=r7");
     expect(recent.textContent).toContain("3 drafts · Nov 30 · claude-opus-5-5");
@@ -151,6 +154,6 @@ describe("OverviewPage", () => {
     expect(tile(view, "Sources")).toBe("—");
     expect(view.getByText("Unavailable")).toBeTruthy();
     expect(view.getByText("2 draft runs")).toBeTruthy();
-    expect(view.getByText("1/4")).toBeTruthy();
+    expect(view.getByText("1/5")).toBeTruthy();
   });
 });

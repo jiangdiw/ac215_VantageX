@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, BookText, LayoutDashboard, PenLine, TrendingUp } from "lucide-react";
+import { BookText, LayoutDashboard, PenLine, Send, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
@@ -12,7 +12,7 @@ export const NAV = [
   { href: "/trends", label: "Trend radar", icon: TrendingUp },
   { href: "/ideas", label: "Ideas and drafts", icon: PenLine },
   { href: "/library", label: "Source library", icon: BookText },
-  { href: "/published", label: "Published", icon: BarChart3, soon: true },
+  { href: "/published", label: "Published", icon: Send },
 ] as const;
 
 /**
@@ -38,28 +38,10 @@ function NavList({ compact, pathname }: { compact: boolean; pathname: string | n
     <nav aria-label="Workspace" className={cx(compact ? "flex gap-1" : "flex flex-col gap-0.5")}>
       {NAV.map((item) => {
         const { href, label, icon: Icon } = item;
-        const soon = "soon" in item && item.soon;
         const base = cx(
           "flex items-center gap-3 rounded-control text-sm transition-colors",
           compact ? "p-2" : "px-3 py-2",
         );
-        if (soon) {
-          if (compact) return null;
-          return (
-            <span
-              key={href}
-              aria-disabled="true"
-              title="Publishing and 24-hour reviews are coming soon"
-              className={cx(base, "cursor-not-allowed text-subtle/70")}
-            >
-              <Icon className="size-[18px] shrink-0" strokeWidth={1.75} />
-              {label}
-              <span className="ml-auto rounded-full border border-line px-1.5 py-px text-[10px] font-medium tracking-wide text-subtle uppercase">
-                Soon
-              </span>
-            </span>
-          );
-        }
         const active = pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
         return (
           <Link
