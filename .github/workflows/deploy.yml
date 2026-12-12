@@ -1,0 +1,135 @@
+# Continuous deployment (MS5): a change merged to main is built, pushed and rolled out to the GKE cluster.
+#
+#   push to main (web app, trend API or Kubernetes manifests changed)  ->  build the two images tagged with the commit
+#   -> push them to Artifact Registry -> `kubectl apply -k deploy/k8s` with those tags -> wait for the rollout
+#   -> check /api/health on the public address.
+#
+# Pull requests only run the tests (api.yml, frontend.yml, cross-component.yml, ...); nothing is deployed from them.
+# Protect `main` so that a PR can be merged only when those checks are green (Settings -> Branches), otherwise
+# this workflow would deploy code whose tests failed.
+#
+# No key is stored in GitHub: the job exchanges GitHub's short-lived OIDC token for the service account below
+# (Workload Identity Federation, set up once; commands in docs/ms5/ci_cd.md). The values here are identifiers,
+# not secrets. Other services (ML API on the VM, Cloud Run) are not touched.
+name: Deploy to GKE
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/frontend/**"
+      - "src/trend_api/**"
+      - "deploy/k8s/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch: # "Run workflow" button: redeploy main by hand
+
+# One deployment at a time; a second one waits instead of cancelling a rollout halfway.
+concurrency:
+  group: deploy-gke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for the OIDC token that Workload Identity Federation checks
+
+env:
+  PROJECT_ID: vantagex-ac-215
+  REGION: us-central1
+  CLUSTER: vantagex-gke
+  NAMESPACE: vantagex
+  REGISTRY: us-central1-docker.pkg.dev/vantagex-ac-215/vantagex
+  WORKLOAD_IDENTITY_PROVIDER: projects/977384219102/locations/global/workloadIdentityPools/github/providers/github-actions
+  DEPLOY_SERVICE_ACCOUNT: vantagex-ci-deploy@vantagex-ac-215.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    name: build, push, roll out
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: gke-gcloud-auth-plugin
+
+      - name: Image tag is the short commit id (same naming as `make web-image`)
+        run: echo "TAG=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+
+      - name: Let docker push to Artifact Registry
+        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+
+      - name: Build and push the web app image
+        run: |
+          docker build -t "$REGISTRY/web:$TAG" src/frontend
+          docker push "$REGISTRY/web:$TAG"
+
+      - name: Build and push the trend API image
+        run: |
+          docker build -t "$REGISTRY/trend-api:$TAG" src/trend_api
+          docker push "$REGISTRY/trend-api:$TAG"
+
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          location: ${{ env.REGION }}
+
+      # deploy/k8s/kustomization.yaml pins a tag per image. Rewrite both pins in the runner's copy (not committed)
+      # so that one `kubectl apply -k` rolls out this commit; a separate `set image` after apply would first roll
+      # back to the pinned tags and then forward again.
+      - name: Point the manifests at this commit's images
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          path = Path("deploy/k8s/kustomization.yaml")
+          text = path.read_text()
+          for image in ("web", "trend-api"):
+              pattern = rf"(- name: \S+/{re.escape(image)}\n\s+newTag: )\S+"
+              text, n = re.subn(pattern, lambda m: m.group(1) + os.environ["TAG"], text)
+              assert n == 1, f"no pinned tag found for {image}"
+          path.write_text(text)
+          PY
+          grep -n "newTag" deploy/k8s/kustomization.yaml
+
+      - name: Apply the manifests
+        run: kubectl apply -k deploy/k8s
+
+      # Rolling update with maxUnavailable 0: a new pod receives traffic only after /api/health answers, so a broken
+      # image leaves the old pods serving and this step fails after the timeout.
+      - name: Wait for the rollout
+        run: |
+          kubectl -n "$NAMESPACE" rollout status deployment/trend-api --timeout=300s
+          kubectl -n "$NAMESPACE" rollout status deployment/web --timeout=300s
+
+      - name: Check the public address
+        run: |
+          IP=$(kubectl -n "$NAMESPACE" get service web -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          echo "public address: http://$IP"
+          for i in $(seq 1 12); do
+            if curl -fsS "http://$IP/api/health"; then echo; exit 0; fi
+            sleep 5
+          done
+          exit 1
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Deployed commit \`$TAG\` to $CLUSTER"
+            echo '```'
+            kubectl -n "$NAMESPACE" get deployments -o wide || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cluster state after a failure
+        if: failure()
+        run: |
+          kubectl -n "$NAMESPACE" get pods -o wide || true
+          kubectl -n "$NAMESPACE" describe pods | tail -n 80 || true

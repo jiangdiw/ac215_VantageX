@@ -31,9 +31,9 @@ checked (a collector change does not rebuild the ML API image). Every workflow a
 
 | Workflow | What it runs | Fails the build when |
 |---|---|---|
-| `api.yml`, `trend-api.yml`, `trends.yml`, `collect.yml`, `crawl.yml`, `pipeline.yml` (all through the shared `python-component.yml`) | 1. flake8, test-label check, test-catalog check -> 2. the component's tests under coverage.py, coverage table on the run's summary page, HTML report as an artifact -> 3. `docker build` of the component's image(s) | a lint error, an unlabeled test, an outdated `test_catalog.md`, a failing test, line coverage **below 50 %**, or an image that does not build |
+| `api.yml`, `trend-api.yml`, `trends.yml`, `collect.yml`, `crawl.yml`, `pipeline.yml` (all through the shared `python-component.yml`) | 1. flake8, test-label check, test-catalog check -> 2. the component's tests under coverage.py, coverage table on the run's summary page, HTML report as an artifact -> 3. `docker build` of the component's image(s) | a lint error, an unlabeled test, an outdated `test_catalog.md`, a failing test, line coverage **below 70 %**, or an image that does not build |
 | `trend-api.yml` (extra job) | container smoke test: the built image starts, `/` is 200, `/health` is 503 without a scores file | the container does not start or answers wrongly |
-| `frontend.yml` | ESLint, test-label and catalog checks -> vitest with v8 coverage -> `next build` -> `docker build` | same as above, with the 50 % line threshold set in `vitest.config.ts` |
+| `frontend.yml` | ESLint, test-label and catalog checks -> vitest with v8 coverage -> `next build` -> `docker build` | same as above, with the 70 % line threshold set in `vitest.config.ts` |
 | `cross-component.yml` | `tests/cross_component/`: the trend chain and the draft chain with every component running as itself, including the frontend half in Node 22 | any hand-off between components breaks (file format, metadata, response schema) |
 | `e2e.yml` | browser end-to-end tests: a Postgres service container, the trend API, Chroma + ingest + ML API and the web app's production build, driven by Playwright in Chromium | any user flow breaks in a real browser; traces, screenshots, videos and service logs are uploaded on failure |
 
@@ -201,18 +201,19 @@ Frontend coverage: `npm --prefix src/frontend run test:coverage` (report in `src
 
 ## Coverage
 
-Line coverage of each component's own code (tests excluded), as of this change. CI fails a component below 50 %
-(MS4 requirement for API and backend code).
+Line coverage of each component's own code (tests excluded), as of this change. CI fails a component below 70 %
+(MS5 requirement; it was 50 % in MS4). The functions the tests do not fully run are listed on every run's summary page,
+and the current list is in [ms5/ci_cd.md](ms5/ci_cd.md#untested-code).
 
-| Component | Tests | Line coverage | CI threshold |
+| Component | Tests | Line coverage | CI threshold (MS5) |
 |---|---|---|---|
-| ML API (`src/api/app`) | 36 | 96 % (`main.py`, `drafting.py` 100 %) | 50 % |
-| Trend API (`src/trend_api/app`) | 28 (33 with parametrized cases) | 99 % (`store.py` 100 %) | 50 % |
-| Trend model (`src/trends/trends`) | 60 (+2 skipped) | 94 % | 50 % |
-| Collector (`src/collect/collect`) | 79 | 96 % | 50 % |
-| Crawler (`src/crawl`) | 44 | 96 % | 50 % |
-| Ingest / retrieve (`src/ingest`, `src/retrieve`) | 24 | 96 % | 50 % |
-| Frontend (`src/frontend/src`) | 266 (301 with `it.each` rows) | 96 % | 50 % |
+| ML API (`src/api/app`) | 36 | 96 % (`main.py`, `drafting.py` 100 %) | 70 % |
+| Trend API (`src/trend_api/app`) | 28 (33 with parametrized cases) | 99 % (`store.py` 100 %) | 70 % |
+| Trend model (`src/trends/trends`) | 60 (+2 skipped) | 94 % | 70 % |
+| Collector (`src/collect/collect`) | 79 | 96 % | 70 % |
+| Crawler (`src/crawl`) | 44 | 96 % | 70 % |
+| Ingest / retrieve (`src/ingest`, `src/retrieve`) | 24 | 96 % | 70 % |
+| Frontend (`src/frontend/src`) | 266 (301 with `it.each` rows) | 96 % | 70 % |
 
 Notes:
 - System and cross-component tests run the services in separate processes, so coverage.py does not count their lines;

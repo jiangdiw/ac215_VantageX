@@ -7,7 +7,7 @@
 # The pipeline fails (red X on the commit / PR) when any of these happens:
 #   - flake8 reports a problem (rules in /.flake8), or a test has no "<Type> test: ..." label,
 #   - a test fails,
-#   - line coverage of the component's code is below `fail-under` percent (MS4 requires >= 50),
+#   - line coverage of the component's code is below `fail-under` percent (MS5 requires >= 70; the default below),
 #   - a Docker image does not build.
 # No secrets are used: tests run on synthetic fixtures with mocked Claude / Bluesky / GCS clients.
 name: Python component (reusable)
@@ -50,7 +50,7 @@ on:
       fail-under:
         description: "Minimum line coverage in percent; below it the job fails."
         type: number
-        default: 50
+        default: 70
       docker-images:
         description: 'JSON list of images to build, e.g. [{"name":"api","context":"src/api","file":"src/api/Dockerfile"}].'
         type: string
@@ -107,6 +107,13 @@ jobs:
             uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage report --format=markdown
           } >> "$GITHUB_STEP_SUMMARY"
           uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage html -d htmlcov
+          # MS5: the functions the tests did not fully run, with the lines. Also in the uploaded artifact.
+          uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage json -o htmlcov/coverage.json
+          {
+            echo ""
+            echo "#### ${{ inputs.component }}: functions the tests did not fully run"
+            python3 "$GITHUB_WORKSPACE/scripts/untested_functions.py" htmlcov/coverage.json | tee htmlcov/untested_functions.md
+          } >> "$GITHUB_STEP_SUMMARY"
           uv run --python ${{ inputs.python-version }} ${{ inputs.uv-args }} --with coverage coverage report --fail-under=${{ inputs.fail-under }} > /dev/null
       # The HTML report shows line by line what the tests miss; download it from the run page.
       - name: Upload coverage HTML
