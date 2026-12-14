@@ -8,7 +8,7 @@ import { LineChart } from "@/components/charts";
 import { Badge, ButtonLink, Card, PageHeader, SectionHeading, Skeleton, StatTile, cx } from "@/components/ui";
 import { getCurrentUser } from "@/lib/dal";
 import { getTrendDetail, TrendsError } from "@/lib/trends";
-import { draftHref, momentumText, weekLabel } from "@/lib/trend-format";
+import { dataThroughLabel, draftHref, momentumText, weekRangeLabel } from "@/lib/trend-format";
 import { SOURCE_LABELS, TRENDS_UNAVAILABLE } from "@/lib/trends-contract";
 
 export const metadata: Metadata = { title: "Trend" };
@@ -46,10 +46,10 @@ async function TrendView({ params }: { params: Params }) {
       <PageHeader
         eyebrow="Trend"
         title={detail.display}
-        badge={detail.mode === "demo" ? <Badge tone="warning">Demo data</Badge> : <Badge>as of {weekLabel(detail.as_of_week)}</Badge>}
+        badge={detail.mode === "demo" ? <Badge tone="warning">Demo data</Badge> : <Badge>Data through {dataThroughLabel(detail.as_of_week)}</Badge>}
         subtitle={
           detail.detected_week
-            ? `First surfaced on ${label(detail.source)} in the week of ${weekLabel(detail.detected_week)}.`
+            ? `First surfaced on ${label(detail.source)} in the week of ${weekRangeLabel(detail.detected_week)}.`
             : `Surfaced on ${label(detail.source)}.`
         }
         action={
@@ -76,7 +76,7 @@ async function TrendView({ params }: { params: Params }) {
           <div className="mt-5">
             {platforms.length && detail.weeks.length > 1 ? (
               <LineChart
-                labels={detail.weeks.map(weekLabel)}
+                labels={detail.weeks.map(weekRangeLabel)}
                 series={platforms.map((p) => ({ name: label(p), values: detail.series[p] }))}
                 unit="Mentions per week"
               />
@@ -118,7 +118,7 @@ async function TrendView({ params }: { params: Params }) {
                   <li key={`${d.source}-${d.detected_week}`} className="flex justify-between py-2">
                     <span>
                       {label(d.source)}
-                      <span className="text-subtle"> · {d.detected_week ? weekLabel(d.detected_week) : "—"}</span>
+                      <span className="text-subtle"> · {d.detected_week ? weekRangeLabel(d.detected_week) : "—"}</span>
                     </span>
                     <span className="tabular-nums text-subtle">{d.score.toFixed(2)}</span>
                   </li>

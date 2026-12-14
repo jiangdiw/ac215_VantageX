@@ -160,6 +160,10 @@ export function LineChart({ labels, series, unit }: { labels: string[]; series: 
   const x = (i: number) => pad.l + (i / (labels.length - 1)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - v / top) * (H - pad.t - pad.b);
   const ticks = [0, top / 2, top];
+  // Label every `tickStep`-th week so labels never touch: the widest label (about 6.5 px per character at 11 px,
+  // plus a gap) divided by the space between two weeks at the current width. At least every second week.
+  const widest = Math.max(...labels.map((l) => l.length)) * 6.5 + 12;
+  const tickStep = Math.max(2, Math.ceil(widest / ((W - pad.l - pad.r) / Math.max(1, labels.length - 1))));
   const labelY = spreadLabels(
     series.map((s) => y(s.values[s.values.length - 1] ?? 0) + 4),
     LABEL_GAP,
@@ -201,7 +205,8 @@ export function LineChart({ labels, series, unit }: { labels: string[]; series: 
             </g>
           ))}
           {labels.map((l, i) =>
-            i % 2 === 0 || i === labels.length - 1 ? (
+            // Counted back from the newest week, so the newest week is always labeled.
+            (labels.length - 1 - i) % tickStep === 0 ? (
               <text key={l} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--vx-text-subtle)">
                 {l}
               </text>

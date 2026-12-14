@@ -125,15 +125,16 @@ describe("LineChart", () => {
     svg.getBoundingClientRect = () => ({ left: 0, width: 640, top: 0, height: 210, right: 640, bottom: 210, x: 0, y: 0, toJSON: () => ({}) });
     // Default width 640, plot area 32..544 px, 8 labels: week index 3 sits at 32 + 3 * 512 / 7 px.
     fireEvent.mouseMove(svg, { clientX: 32 + (3 * 512) / 7 });
-    expect(screen.getAllByText("W4").length).toBe(2); // tooltip + table
+    // Axis labels are counted back from the newest week (W8, W6, W4, W2), so W4 has one and W1 has none.
+    expect(screen.getAllByText("W4").length).toBe(3); // axis label, tooltip, table
     const tip = container.querySelector("div.pointer-events-none")!;
     expect(tip.textContent).toBe("W4Agents23Evals26");
     expect(container.querySelectorAll("circle")).toHaveLength(2); // one marker per series
     fireEvent.mouseMove(svg, { clientX: 639 });
-    expect(screen.getAllByText("W4").length).toBe(1);
+    expect(screen.getAllByText("W4").length).toBe(2);
     fireEvent.mouseMove(svg, { clientX: 32 });
-    expect(screen.getAllByText("W1").length).toBe(3); // axis label, tooltip, table
+    expect(screen.getAllByText("W1").length).toBe(2); // tooltip, table
     fireEvent.mouseLeave(svg);
-    expect(screen.getAllByText("W1").length).toBe(2);
+    expect(screen.getAllByText("W1").length).toBe(1);
   });
 });

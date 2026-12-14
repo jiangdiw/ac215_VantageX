@@ -16,7 +16,7 @@ Every test in the repository (660 test functions), where it lives and what kind 
 | [Collector](#collector) | 44 | 24 | 11 | — | — | 79 | `make test-collect` |
 | [Crawler](#crawler) | 19 | 21 | 3 | 1 | — | 44 | `make test-crawl` |
 | [Ingest / retrieve](#ingest--retrieve) | 19 | 6 | 2 | — | — | 27 | `make test-ingest-retrieve` |
-| [Frontend](#frontend) | 110 | 252 | — | — | — | 362 | `make frontend-test` |
+| [Frontend](#frontend) | 111 | 252 | — | — | — | 363 | `make frontend-test` |
 | [End-to-end (browser)](#end-to-end-browser) | — | — | — | — | 8 | 8 | `make test-e2e` |
 | **All** | **251** | **350** | **36** | **9** | **14** | **660** | |
 
@@ -510,7 +510,7 @@ Every test in the repository (660 test functions), where it lives and what kind 
 
 ## Frontend
 
-362 tests. Run: `make frontend-test`.
+363 tests. Run: `make frontend-test`.
 
 ### `src/frontend/src/app/(workspace)/account/bluesky-form.test.tsx`
 
@@ -1174,6 +1174,7 @@ Every test in the repository (660 test functions), where it lives and what kind 
 | Test | Type | What it does |
 |---|---|---|
 | [`compares the last 4 weeks with the 4 before`](../src/frontend/src/lib/trend-format.test.ts#L10) | Unit | Momentum divides the last 4 weeks by the 4 before, says "new" after a silent period, and returns null with too few weeks or no mentions; momentumText formats each case. |
+| [`shows whole weeks and the last day with data`](../src/frontend/src/lib/trend-format.test.ts#L27) | Unit | WeekRangeLabel turns a week's Monday into its Monday-to-Sunday range, across a month end too, and dataThroughLabel turns as_of_week into the Sunday before it; non-dates pass through unchanged. |
 
 ### `src/frontend/src/lib/trend-match.test.ts`
 

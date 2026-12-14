@@ -50,7 +50,7 @@ describe("TrendsPage", () => {
     expect(view.getByText("trend radar placeholder")).toBeTruthy();
     expect(view.getByRole("link", { name: "A1" }).getAttribute("href")).toBe("/trends/a1");
     expect(view.getByText("Since Sep 28 · arXiv · GitHub")).toBeTruthy();
-    expect(view.getByText("as of Nov 9")).toBeTruthy();
+    expect(view.getByText("Data through Nov 8")).toBeTruthy();
     expect(view.getByText("No new names this week.")).toBeTruthy();
     expect(mocks.getTrendList).toHaveBeenCalledWith("lasting", 30);
   });
