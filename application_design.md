@@ -407,7 +407,7 @@ drafter through the same flow (`model: null`), which is what the tests use.
 
 ```mermaid
 flowchart TD
-  F["Cloud Run Job collect-freeze<br/>Sundays 09:47 UTC"] -->|"writes trends/frozen/&lt;snapshot&gt;/, manifest.json last"| V[("gs://…/trends/frozen/")]
+  F["Cloud Run Job collect-freeze<br/>Mondays 09:47 UTC"] -->|"writes trends/frozen/&lt;snapshot&gt;/, manifest.json last"| V[("gs://…/trends/frozen/")]
   S["Cloud Scheduler trends-retrain-trigger<br/>every day 12:17 UTC"] --> J["Cloud Run Job trends-retrain"]
   V --> J
   J -->|"newest version already has a marker"| X["nothing to do"]

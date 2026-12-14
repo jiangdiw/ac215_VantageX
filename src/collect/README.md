@@ -10,7 +10,7 @@ Everything runs unattended on Google Cloud (Cloud Run Jobs + Cloud Scheduler) an
             │   python -m collect daily      (every day, Cloud Run Job)
             v
  gs://vantagex-ac215-data/trends/raw/…        raw files, one per (source, query, time window)
-            │   python -m collect freeze     (every Sunday, Cloud Run Job)
+            │   python -m collect freeze     (every Monday, Cloud Run Job)
             v
  gs://vantagex-ac215-data/trends/frozen/<date>/   deduplicated data version + manifest   <── teammates read this
             │   make trends-push             (optional: pin a version in git with DVC)
@@ -25,7 +25,7 @@ Everything runs unattended on Google Cloud (Cloud Run Jobs + Cloud Scheduler) an
 | Backfill | Done: 2025-11-01 → 2026-11-01 for all five sources |
 | First data version | `20261102`: arXiv 109,168 · Hacker News 11,702 · GitHub 94,891 · Hugging Face 124,616 · Bluesky 947,480 items; pinned in git as `data/trends-20261102.dvc` |
 | Daily collection | Automatic, Cloud Run Job `collect-daily`, 05:17 UTC |
-| Weekly data version | Automatic, Cloud Run Job `collect-freeze`, Sundays 09:47 UTC (next: `20261108`) |
+| Weekly data version | Automatic, Cloud Run Job `collect-freeze`, Mondays 09:47 UTC (through the Sunday just ended, so the newest week is complete) |
 | Health check | Automatic, Cloud Run Job `collect-check`, 11:23 UTC; the execution fails when something is stale |
 | Not done | Trend model and clustering (teammates), alerting on failed checks (the failure only shows in the Cloud Run console), a queryable database such as BigQuery (optional) |
 
@@ -113,7 +113,7 @@ Because every version contains all history, the cleaning applies to the whole hi
 |---|---|
 | Image | `us-central1-docker.pkg.dev/vantagex-ac-215/vantagex/collect:latest` |
 | Cloud Run Jobs | `collect-daily` (1 GiB), `collect-freeze` (4 GiB), `collect-check`, `collect-backfill` (manual, 24 h limit) |
-| Cloud Scheduler | `collect-daily-trigger` `17 5 * * *`, `collect-freeze-trigger` `47 9 * * 0`, `collect-check-trigger` `23 11 * * *` (UTC) |
+| Cloud Scheduler | `collect-daily-trigger` `17 5 * * *`, `collect-freeze-trigger` `47 9 * * 1`, `collect-check-trigger` `23 11 * * *` (UTC) |
 | Service accounts | `vantagex-collect` (runs the jobs; object admin on `gs://vantagex-ac215-data` limited to the `trends/` prefix, reads its three secrets), `vantagex-collect-scheduler` (may only start the jobs) |
 | Secrets (Secret Manager, `us-central1`) | `vantagex-github-token`, `vantagex-bsky-identifier`, `vantagex-bsky-app-password` |
 | Data | `gs://vantagex-ac215-data/trends/` |

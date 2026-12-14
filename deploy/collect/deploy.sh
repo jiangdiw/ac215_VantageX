@@ -1,7 +1,7 @@
 #!/bin/bash
 # Deploys the trend-data collector as Cloud Run Jobs + Cloud Scheduler. NOT YET RUN: read it, then run it step by step.
 #   - collect-daily    every day      -> `daily` (all five sources)
-#   - collect-freeze   every Sunday   -> `freeze` (new immutable data version)
+#   - collect-freeze   every Monday   -> `freeze` (new immutable data version, through the Sunday just ended)
 #   - collect-check    every day      -> `check` (exits 1 if a source is stale => job shows as failed => alert on it)
 #   - collect-backfill manual         -> gcloud run jobs execute collect-backfill --args=backfill,--source,arxiv
 # Data goes to gs://$BUCKET/trends/ ; secrets come from Secret Manager. Usage: deploy/collect/deploy.sh [build|infra|jobs|schedule]
@@ -73,7 +73,10 @@ schedule() {  # schedule NAME CRON JOB   (cron is UTC)
 
 schedules() {
   schedule collect-daily-trigger  "17 5 * * *"  collect-daily     # 05:17 UTC
-  schedule collect-freeze-trigger "47 9 * * 0"  collect-freeze    # Sundays 09:47 UTC, after the daily run finishes
+  # Mondays 09:47 UTC, after that day's daily run (05:17) has fetched Sunday's items. The trend model uses only
+  # complete Monday-to-Sunday weeks before the cutoff's week, so a Monday cutoff makes the week that just ended the
+  # newest week of the version. A Sunday freeze dropped that week (it was not over yet) and ran a week behind.
+  schedule collect-freeze-trigger "47 9 * * 1"  collect-freeze
   schedule collect-check-trigger  "23 11 * * *" collect-check
 }
 

@@ -33,6 +33,19 @@ def test_week_grid_uses_complete_weeks_before_cutoff():
     assert [w.isoformat() for w in weeks] == ["2026-10-12", "2026-10-19", "2026-10-26"]
 
 
+def test_week_grid_monday_cutoff_keeps_the_week_just_ended():
+    """Unit test: a Monday cutoff (the scheduled freeze day) keeps the Monday-to-Sunday week that just ended.
+
+    Input: cutoffs on Sunday 2026-12-13 and Monday 2026-12-14. Checks: the Monday grid ends with the week of
+    2026-12-07 (through Sunday 12-13); the Sunday grid ends a week earlier, with 2026-11-30.
+    Why: the freeze runs on Mondays so that each data version's newest week is the one that just ended; with a
+    Sunday freeze that week was still partial, was dropped, and every version ran a week behind.
+    """
+    from datetime import date
+    assert load_mod.week_grid(date(2026, 12, 14), 2)[-1].isoformat() == "2026-12-07"   # Monday
+    assert load_mod.week_grid(date(2026, 12, 13), 2)[-1].isoformat() == "2026-11-30"   # Sunday
+
+
 def test_lasting_and_fading_names_get_opposite_labels(version, tmp_path):
     """Integration test: on the synthetic story, build.run labels the lasting name SparseRL y=1 and the fading name WMT26 y=0.
 
