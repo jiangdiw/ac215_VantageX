@@ -184,5 +184,5 @@ make trends-retrain ARGS="--snapshot 20261206 --force"   # run a version again
 ```
 
 In the cloud this is the Cloud Run Job `trends-retrain`, started every day at 12:17 UTC by Cloud Scheduler (after the
-Sunday freeze); deploy script `deploy/trends/deploy-retrain.sh`. Flow, design choices, limits and
+Monday freeze); deploy script `deploy/trends/deploy-retrain.sh`. Flow, design choices, limits and
 the recorded evidence: [docs/ms5/auto_retraining.md](../../docs/ms5/auto_retraining.md).

@@ -11,7 +11,7 @@ published, and one that passed and was.
 
 ```mermaid
 flowchart TD
-  F["Cloud Run Job collect-freeze<br/>Sundays 09:47 UTC (2 h limit)"] -->|"writes trends/frozen/&lt;snapshot&gt;/, manifest.json last"| V[("gs://vantagex-ac215-data/trends/frozen/")]
+  F["Cloud Run Job collect-freeze<br/>Mondays 09:47 UTC (2 h limit)"] -->|"writes trends/frozen/&lt;snapshot&gt;/, manifest.json last"| V[("gs://vantagex-ac215-data/trends/frozen/")]
   S["Cloud Scheduler trends-retrain-trigger<br/>every day 12:17 UTC"] --> J["Cloud Run Job trends-retrain<br/>python vertex/retrain.py"]
   V --> J
   J -->|"newest complete version has a marker<br/>trends/retrain/&lt;snapshot&gt;.json"| X["exit 0, nothing submitted"]
@@ -23,7 +23,7 @@ flowchart TD
 
 | Step | What happens | Where |
 |---|---|---|
-| 1. Freeze | The collector writes a new immutable data version every Sunday; `manifest.json` is its last file | `src/collect`, Cloud Run Job `collect-freeze` |
+| 1. Freeze | The collector writes a new immutable data version every Monday, through the Sunday just ended; `manifest.json` is its last file | `src/collect`, Cloud Run Job `collect-freeze` |
 | 2. Trigger | Cloud Scheduler starts the job `trends-retrain` every day at 12:17 UTC, after the freeze window (09:47 + 2 h limit). Daily, not weekly, so a late or hand-made freeze is picked up the next day; on days without a new version the job exits in seconds | `deploy/trends/deploy-retrain.sh` |
 | 3. Newest version check | The job lists `trends/frozen/`, keeps versions that have `manifest.json` and a date name (`YYYYMMDD`), and takes the newest. If `trends/retrain/<snapshot>.json` exists, that version was submitted before: nothing happens | `src/trends/vertex/retrain.py` (`decide`) |
 | 4. Submit once | The job creates the marker with an "only if it does not exist" write (two runs at the same moment submit once), submits the pipeline with the same image tag the job itself runs, then writes the pipeline job name into the marker. If the submission fails the marker is removed and the next day's run tries again | `retrain.py` (`run`), `vertex/submit.py` |
