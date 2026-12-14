@@ -8,6 +8,36 @@ export function weekLabel(iso: string) {
   return m && d ? `${MONTHS[m - 1]} ${d}` : iso;
 }
 
+/** An ISO date shifted by `days`, as a UTC calendar date; null when `iso` is not YYYY-MM-DD. */
+function shiftDays(iso: string, days: number): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + days));
+}
+
+/**
+ * A Monday-to-Sunday week from its Monday: "2026-11-16" -> "Nov 16–22", "2026-11-30" -> "Nov 30–Dec 6".
+ * The trend data counts whole weeks, so a bare Monday ("Nov 16") reads as if the data stopped that day.
+ */
+export function weekRangeLabel(iso: string) {
+  const start = shiftDays(iso, 0);
+  const end = shiftDays(iso, 6);
+  if (!start || !end) return iso;
+  const s = `${MONTHS[start.getUTCMonth()]} ${start.getUTCDate()}`;
+  const sameMonth = start.getUTCMonth() === end.getUTCMonth();
+  return `${s}–${sameMonth ? "" : `${MONTHS[end.getUTCMonth()]} `}${end.getUTCDate()}`;
+}
+
+/**
+ * The last day the trend data covers, from the trend API's `as_of_week`: "2026-11-23" -> "Nov 22".
+ * `as_of_week` is the week after the newest complete week (the week new names are flagged in, which has no counts
+ * yet), so the data ends the Sunday before it. Anything that is not a date (e.g. "demo") is returned unchanged.
+ */
+export function dataThroughLabel(asOfWeek: string) {
+  const end = shiftDays(asOfWeek, -1);
+  return end ? `${MONTHS[end.getUTCMonth()]} ${end.getUTCDate()}` : asOfWeek;
+}
+
 /** Link that opens the studio with a starter idea for this name (the same sentence the trending row uses). */
 export function draftHref(display: string) {
   return `/ideas?idea=${encodeURIComponent(`Write a post about ${display}`)}`;

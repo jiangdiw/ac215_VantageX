@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { SCORE_HELP, ScoreHeader } from "@/components/score-header";
 import { Badge, Card, PageHeader, SectionHeading, Skeleton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/dal";
-import { trendHref, weekLabel } from "@/lib/trend-format";
+import { dataThroughLabel, trendHref, weekLabel } from "@/lib/trend-format";
 import { getTrendList, TrendsError, type TrendList } from "@/lib/trends";
 import { SOURCE_LABELS, TRENDS_UNAVAILABLE } from "@/lib/trends-contract";
 
@@ -74,7 +74,7 @@ async function Ranked() {
           (list.mode === "demo" ? (
             <Badge tone="warning">Demo data</Badge>
           ) : (
-            <Badge>as of {weekLabel(list.as_of_week)}</Badge>
+            <Badge>Data through {dataThroughLabel(list.as_of_week)}</Badge>
           ))
         }
       />

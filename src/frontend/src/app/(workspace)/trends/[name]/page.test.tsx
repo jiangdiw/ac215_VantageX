@@ -70,7 +70,7 @@ describe("TrendPage", () => {
     expect(mocks.getCurrentUser).toHaveBeenCalled();
     expect(mocks.getTrendDetail).toHaveBeenCalledWith("qwen3-asr");
     expect(view.getByRole("heading", { level: 1 }).textContent).toBe("Qwen3-ASR");
-    expect(view.getByText("First surfaced on Hugging Face in the week of Sep 28.")).toBeTruthy();
+    expect(view.getByText("First surfaced on Hugging Face in the week of Sep 28–Oct 4.")).toBeTruthy();
     expect(view.getAllByText("0.85").length).toBe(2); // score tile + detections list
     expect(view.getByText("12")).toBeTruthy(); // last 4 weeks: arXiv 4 + Hugging Face 8
     expect(view.getByText("2.0×")).toBeTruthy(); // 12 vs 6 in the 4 weeks before

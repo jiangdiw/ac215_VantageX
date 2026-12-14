@@ -8,7 +8,7 @@ import { LineChart, SERIES } from "@/components/charts";
 import { DRAFT_LINK_WIDTH, SCORE_HELP, ScoreHeader } from "@/components/score-header";
 import { Tooltip } from "@/components/tooltip";
 import { Badge, SectionHeading, Skeleton, cx } from "@/components/ui";
-import { draftHref, momentumText, trendHref, weekLabel } from "@/lib/trend-format";
+import { dataThroughLabel, draftHref, momentumText, trendHref, weekLabel, weekRangeLabel } from "@/lib/trend-format";
 import {
   RADAR_SOURCES,
   SOURCE_LABELS,
@@ -66,7 +66,7 @@ export function TrendRadar() {
           data?.mode === "demo" ? (
             <Badge tone="warning">Demo data</Badge>
           ) : data ? (
-            <Badge tone="success">as of {weekLabel(data.as_of_week)}</Badge>
+            <Badge tone="success">Data through {dataThroughLabel(data.as_of_week)}</Badge>
           ) : null
         }
       />
@@ -107,7 +107,7 @@ export function TrendRadar() {
           <>
             {lines.length > 0 && data.weeks.length > 1 && (
               <LineChart
-                labels={data.weeks.map(weekLabel)}
+                labels={data.weeks.map(weekRangeLabel)}
                 series={lines.map((it) => ({
                   name: it.display,
                   values: it.values ?? [],

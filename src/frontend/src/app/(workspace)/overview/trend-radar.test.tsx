@@ -73,7 +73,7 @@ describe("TrendRadar", () => {
     expect(screen.getByText("Open for details")).toBeTruthy();
     expect(screen.queryByText(/Ranked high because/)).toBeNull();
     expect(screen.getByRole("link", { name: "Qwen3-ASR" }).getAttribute("href")).toBe("/trends/qwen3-asr");
-    expect(screen.getByText("as of Nov 9")).toBeTruthy();
+    expect(screen.getByText("Data through Nov 8")).toBeTruthy();
     expect(screen.getByRole("img", { name: "Qwen3-ASR, TabZoo: Mentions per week by week" })).toBeTruthy();
     expect(screen.getByText("arXiv · GitHub")).toBeTruthy();
     expect(screen.getByText("0.85").getAttribute("title")).toMatch(/not a probability/);
